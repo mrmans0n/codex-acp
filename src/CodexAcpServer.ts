@@ -323,6 +323,7 @@ import {
 import {
     NEUTRAL_PERMISSION_PRESENTATION_META_KEY,
     NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY,
+    NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY,
     neutralPresentationCapability,
 } from "./permissions/metadata";
 
@@ -1198,6 +1199,9 @@ export class CodexAcpServer {
             } : {}),
             ...(this.capabilities.neutralQuestionCustomAnswer ? {
                 [NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY]: neutralPresentationCapability(),
+            } : {}),
+            ...(this.capabilities.neutralRecommendedConfigValue ? {
+                [NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY]: neutralPresentationCapability(),
             } : {}),
             // The session index for a client that opted in without AIR, see `docs/air-extensions.md`.
             ...(neutralSessionIndex ? {
@@ -4565,10 +4569,11 @@ export class CodexAcpServer {
 
     private createSessionConfigOptions(sessionState: SessionOptionState): Array<acp.SessionConfigOption> {
         const currentModelId = ModelId.fromString(sessionState.currentModelId);
-        const useRecommendedValue = clientSupportsAirCapability(
-            this.clientCapabilities,
-            AIR_RECOMMENDED_CONFIG_VALUE_KEY,
-        );
+        const records = {
+            air: clientSupportsAirCapability(this.clientCapabilities, AIR_RECOMMENDED_CONFIG_VALUE_KEY),
+            neutral: this.capabilities.neutralRecommendedConfigValue,
+        };
+        const useRecommendedValue = records.air || records.neutral;
         const currentModel = this.findCurrentModel(sessionState.availableModels, sessionState.currentModelId);
         const recommendedModelId = useRecommendedValue
             ? sessionState.availableModels.find(model => model.isDefault)?.id
@@ -4581,6 +4586,7 @@ export class CodexAcpServer {
                 currentModelId.model,
                 recommendedModelId,
                 isAirClient(this.clientCapabilities),
+                records,
             ));
         }
         if (sessionState.supportedReasoningEfforts.length > 0) {
@@ -4589,6 +4595,7 @@ export class CodexAcpServer {
                     sessionState.supportedReasoningEfforts,
                     currentModelId.effort,
                     useRecommendedValue ? currentModel?.defaultReasoningEffort : undefined,
+                    records,
                 ),
             );
         }
