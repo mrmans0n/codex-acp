@@ -74,6 +74,10 @@ export const KNOWN_PATCH_IDENTITIES = Object.freeze([
     name: "neutral-session-rewind",
     commit: "ebb1cce3215c0560d39ba05af0e6d69de0260a5d",
   }),
+  Object.freeze({
+    name: "neutral-reasoning-efforts",
+    commit: "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
+  }),
 ]);
 
 function git(cwd, args, options = {}) {

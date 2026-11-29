@@ -634,6 +634,24 @@
       ],
       "disposition": "active",
       "retiredCommits": []
+    },
+    {
+      "name": "neutral-reasoning-efforts",
+      "commit": "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
+      "upstreamPr": null,
+      "files": [
+        "src/CodexAcpServer.ts",
+        "src/ModelConfigOption.ts",
+        "src/__tests__/CodexACPAgent/model-reasoning-efforts.test.ts",
+        "src/__tests__/ModelConfigOption.test.ts",
+        "src/permissions/metadata.ts",
+        "src/tool-calls/ClientCapabilities.ts"
+      ],
+      "tests": [
+        "src/__tests__/CodexACPAgent/model-reasoning-efforts.test.ts"
+      ],
+      "disposition": "active",
+      "retiredCommits": []
     }
   ],
   "retiredCommits": [
