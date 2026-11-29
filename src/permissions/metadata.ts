@@ -33,6 +33,8 @@ export const NEUTRAL_PERMISSION_PRESENTATION_META_KEY = "permissionPresentation"
 export const NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY = "questionCustomAnswer";
 /** The top-level `_meta` key of the client-neutral recommended config value. */
 export const NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY = "recommendedConfigValue";
+/** The client-neutral model reasoning efforts: each `model` option entry names its model's effort levels. */
+export const NEUTRAL_REASONING_EFFORTS_META_KEY = "reasoningEfforts";
 /** The top-level `_meta` key of the client-neutral command presentation: skill kind and path, and command action. */
 export const NEUTRAL_COMMAND_PRESENTATION_META_KEY = "commandPresentation";
 
