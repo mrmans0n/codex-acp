@@ -63,6 +63,9 @@ prompt with `_meta.promptSuggestions.id`; a prompt without an id costs no model 
 `neutral-session-rewind` (no upstream PR yet) lets a v1 client that does not declare AIR
 negotiate `_meta.sessionRewind` and use `_session/rewind`; its session cursors then carry
 the `rewind` capability under the rules of the AIR form.
+`neutral-reasoning-efforts` (no upstream PR yet) lets a v1 client that does not declare
+AIR negotiate `_meta.reasoningEfforts`; each `model` option entry then names its model's
+effort levels and the recommended one in that key, as the AIR form does.
 Keep ledger entries and their file
 lists exact when a patch changes. `npm run test:maintenance` verifies the ledger
 against the recorded commits. A file list may extend the original commit's paths
