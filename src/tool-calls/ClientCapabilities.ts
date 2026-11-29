@@ -19,6 +19,7 @@ import {
     NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY,
     NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY,
     NEUTRAL_COMMAND_PRESENTATION_META_KEY,
+    NEUTRAL_REASONING_EFFORTS_META_KEY,
 } from "../permissions/metadata";
 
 /** The `_meta` key of a command output chunk. */
@@ -58,6 +59,7 @@ type ClientCapabilityValues = {
     readonly neutralRecommendedConfigValue: boolean;
     readonly neutralCommandPresentation: boolean;
     readonly neutralPromptSuggestions: boolean;
+    readonly neutralReasoningEfforts: boolean;
 };
 
 /**
@@ -86,6 +88,7 @@ export class ClientCapabilities {
         neutralRecommendedConfigValue: false,
         neutralCommandPresentation: false,
         neutralPromptSuggestions: false,
+        neutralReasoningEfforts: false,
     });
 
     /** The client declares `_meta.jetbrains.air`. */
@@ -116,6 +119,8 @@ export class ClientCapabilities {
     readonly neutralRecommendedConfigValue: boolean;
     /** Available commands carry `_meta.commandPresentation`. Only ACP v1 reads the opt-in. */
     readonly neutralCommandPresentation: boolean;
+    /** Each `model` option entry carries `_meta.reasoningEfforts`. Only ACP v1 reads the opt-in. */
+    readonly neutralReasoningEfforts: boolean;
     /**
      * A prompt that names `_meta.promptSuggestions.id` gets the predicted follow-up prompt of its turn.
      * Only ACP v1 reads the opt-in.
@@ -140,6 +145,7 @@ export class ClientCapabilities {
         this.neutralRecommendedConfigValue = values.neutralRecommendedConfigValue;
         this.neutralCommandPresentation = values.neutralCommandPresentation;
         this.neutralPromptSuggestions = values.neutralPromptSuggestions;
+        this.neutralReasoningEfforts = values.neutralReasoningEfforts;
     }
 
     /** Whether the client reads predicted follow-up prompts, in any form. */
@@ -182,6 +188,7 @@ export class ClientCapabilities {
             neutralRecommendedConfigValue: clientRequestsNeutralPresentation(capabilities, NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY),
             neutralCommandPresentation: clientRequestsNeutralPresentation(capabilities, NEUTRAL_COMMAND_PRESENTATION_META_KEY),
             neutralPromptSuggestions: clientRequestsNeutralPresentation(capabilities, PROMPT_SUGGESTIONS_META_KEY),
+            neutralReasoningEfforts: clientRequestsNeutralPresentation(capabilities, NEUTRAL_REASONING_EFFORTS_META_KEY),
         });
     }
 
@@ -217,6 +224,7 @@ export class ClientCapabilities {
             neutralRecommendedConfigValue: false,
             neutralCommandPresentation: false,
             neutralPromptSuggestions: false,
+            neutralReasoningEfforts: false,
         });
     }
 

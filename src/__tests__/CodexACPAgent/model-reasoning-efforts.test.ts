@@ -6,7 +6,10 @@ import {codexResponse, connectSession, createThread, cwd, sessionId} from "./v2-
 /** An AIR client that declares no AIR capability. */
 const AIR_CLIENT = {_meta: {jetbrains: {air: {version: 1}}}};
 
-async function connect(version: 1 | 2, airClient: boolean) {
+/** A client of the client-neutral form. */
+const NEUTRAL_CLIENT = {_meta: {reasoningEfforts: {version: 1}}};
+
+async function connect(version: 1 | 2, airClient: boolean, capabilities?: object) {
     const luna = createTestModel({
         id: "gpt-5.6-luna",
         displayName: "GPT-5.6-Luna",
@@ -31,6 +34,7 @@ async function connect(version: 1 | 2, airClient: boolean) {
     const start = async () => ({...codexResponse("thread/start") as object, model: luna.id});
     return connectSession(version, {
         ...(airClient ? version === 2 ? {clientCapabilities: AIR_CLIENT} : {v1ClientCapabilities: AIR_CLIENT} : {}),
+        ...(capabilities ? version === 2 ? {clientCapabilities: capabilities} : {v1ClientCapabilities: capabilities} : {}),
         codexResponses: {
             "thread/start": start,
             "thread/resume": start,
@@ -107,6 +111,32 @@ describe.each([1, 2] as const)("ACP v%s model reasoning efforts", version => {
                 expect(entries, answer).toMatchObject(expectedEntries);
                 expect((entries as Array<object>)[2], answer).not.toHaveProperty("_meta");
             }
+        } finally { h.connection.close(); }
+    });
+});
+
+describe("model reasoning efforts in the client-neutral form", () => {
+    it("names each model's efforts on ACP v1 to a client that opts in", async () => {
+        const h = await connect(1, false, NEUTRAL_CLIENT);
+        try {
+            const entries = modelEntries(sessionNewResponse(h.wireMessages).configOptions) as Array<object>;
+            expect(entries).toMatchObject([
+                {value: "gpt-5.6-luna", _meta: {reasoningEfforts: {
+                    version: 1, values: ["low", "medium", "high", "xhigh"], recommended: "medium",
+                }}},
+                {value: "gpt-5.6-sol", _meta: {reasoningEfforts: {version: 1, values: ["high"]}}},
+                {value: "plain-model"},
+            ]);
+            expect(entries[0]).not.toHaveProperty("_meta.jetbrains");
+            expect(entries[2]).not.toHaveProperty("_meta");
+        } finally { h.connection.close(); }
+    });
+
+    it("ignores the opt-in on ACP v2", async () => {
+        const h = await connect(2, false, NEUTRAL_CLIENT);
+        try {
+            const entries = modelEntries(sessionNewResponse(h.wireMessages).configOptions) as Array<object>;
+            for (const entry of entries) expect(entry).not.toHaveProperty("_meta");
         } finally { h.connection.close(); }
     });
 });
