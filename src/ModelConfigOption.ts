@@ -6,7 +6,7 @@ import {
     AIR_RECOMMENDED_CONFIG_VALUE_KEY,
     withAirMeta,
 } from "./AirExtension";
-import {NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY} from "./permissions/metadata";
+import {NEUTRAL_REASONING_EFFORTS_META_KEY, NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY} from "./permissions/metadata";
 
 export const MODEL_CONFIG_ID = "model";
 export const REASONING_EFFORT_CONFIG_ID = "reasoning_effort";
@@ -77,23 +77,33 @@ function recommendationMeta(value: string, records: RecommendationRecords): Reco
     };
 }
 
+/** The form in which each `model` option entry names its model's effort levels, if at all. */
+export type ReasoningEffortsForm = "air" | "neutral" | null;
+
 /**
- * The session `model` option. With `withReasoningEfforts`, each model entry carries the AIR effort list of the
- * model in `_meta.jetbrains.air.reasoningEfforts`. An entry of a model without efforts gets no `_meta`.
- * `records` picks the `_meta` records of the option's recommendation.
+ * The session `model` option. With `reasoningEfforts`, each model entry carries the effort list of the model: in
+ * `_meta.jetbrains.air.reasoningEfforts` for `"air"`, in `_meta.reasoningEfforts` (with `version: 1`) for
+ * `"neutral"`. An entry of a model without efforts gets no `_meta`. `records` picks the `_meta` records of the
+ * option's recommendation.
  */
 export function createModelConfigOption(
     availableModels: Array<Model>,
     currentBaseModelId: string,
     recommendedModelId?: string,
-    withReasoningEfforts: boolean = false,
+    reasoningEfforts: ReasoningEffortsForm = null,
     records: RecommendationRecords = {air: true, neutral: false},
 ): SessionConfigOption {
     const options = modelOptions(availableModels, currentBaseModelId).map(option => {
-        if (!withReasoningEfforts) return option;
+        if (reasoningEfforts === null) return option;
         const model = availableModels.find(candidate => candidate.id === option.value);
         const efforts = model ? modelReasoningEfforts(model) : null;
-        return efforts ? {...option, _meta: withAirMeta(undefined, AIR_MODEL_REASONING_EFFORTS_KEY, efforts)} : option;
+        if (!efforts) return option;
+        return {
+            ...option,
+            _meta: reasoningEfforts === "air"
+                ? withAirMeta(undefined, AIR_MODEL_REASONING_EFFORTS_KEY, efforts)
+                : {[NEUTRAL_REASONING_EFFORTS_META_KEY]: {version: 1, ...efforts}},
+        };
     });
 
     const recommendation = recommendedModelId && options.some(option => option.value === recommendedModelId)

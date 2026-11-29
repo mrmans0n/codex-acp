@@ -870,7 +870,7 @@ A client that isn't AIR can opt in with `clientCapabilities._meta.recommendedCon
 
 A selector with a recommendation then carries `_meta.recommendedConfigValue: { "version": 1, "value": "medium" }`, under the same rules as above. A client that declares AIR too gets both records.
 
-The client-neutral opt-in adds no `reasoningEfforts` to the model entries: that key stays AIR-only, see [Model reasoning efforts](#model-reasoning-efforts).
+The `recommendedConfigValue` opt-in adds no `reasoningEfforts` to the model entries: those have their own opt-in, see [Model reasoning efforts](#model-reasoning-efforts).
 
 ## Model reasoning efforts
 
@@ -878,7 +878,7 @@ The `reasoningEfforts` key lets a client show the efforts of a model before the 
 It applies to the entries of the `model` config selector.
 
 The key needs no capability, because it only adds data.
-The adapter sends it to every AIR client. A client that is not AIR gets no `reasoningEfforts` key.
+The adapter sends it to every AIR client. A client that is not AIR gets it only in the client-neutral form below.
 
 A model entry with efforts carries:
 
@@ -904,6 +904,16 @@ A model entry with efforts carries:
 - The current model that is not in the Codex catalog gets no `reasoningEfforts` key.
 - The adapter sends the key in every answer that carries config options, in ACP v1 and v2.
 - Subagent model selectors do not carry the key.
+
+### Client-neutral form
+
+A client that isn't AIR can opt in with `clientCapabilities._meta.reasoningEfforts: { "version": 1 }` (ACP v1), and gets `_meta.reasoningEfforts: { "version": 1 }` back from `initialize`. ACP v2 ignores the opt-in, and an AIR client keeps the AIR form.
+
+Each model entry with efforts then carries the same `values` and `recommended` at top-level `_meta.reasoningEfforts`, with `version: 1`:
+
+```json
+{ "value": "gpt-5.6-luna", "name": "5.6 Luna", "_meta": { "reasoningEfforts": { "version": 1, "values": ["low", "medium", "high", "xhigh"], "recommended": "medium" } } }
+```
 
 ## Async tasks
 
