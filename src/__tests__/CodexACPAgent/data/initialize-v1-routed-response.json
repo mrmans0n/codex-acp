@@ -73,6 +73,9 @@
     },
     "steering": {
       "supported": true
+    },
+    "sessionRead": {
+      "supported": true
     }
   }
 }

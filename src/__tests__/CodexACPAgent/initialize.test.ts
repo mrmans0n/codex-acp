@@ -74,6 +74,9 @@ describe('CodexACPAgent - initialize', () => {
                 steering: {
                     supported: true,
                 },
+                sessionRead: {
+                    supported: true,
+                },
             },
         });
     });
@@ -94,6 +97,9 @@ describe('CodexACPAgent - initialize', () => {
         expect(result._meta).toEqual({
             systemPrompt: {version: 1, append: true, clear: true, maxBytes: 262144},
             steering: {
+                supported: true,
+            },
+            sessionRead: {
                 supported: true,
             },
             jetbrains: {
@@ -142,6 +148,9 @@ describe('CodexACPAgent - initialize', () => {
             steering: {
                 supported: true,
             },
+            sessionRead: {
+                supported: true,
+            },
             goal: {
                 version: 1,
                 controlMethod: "_session/goal",
@@ -159,6 +168,7 @@ describe('CodexACPAgent - initialize', () => {
         expect(result._meta).toEqual({
             systemPrompt: {version: 1, append: true, clear: true, maxBytes: 262144},
             steering: {supported: true},
+            sessionRead: {supported: true},
             goal: {
                 version: 1,
                 controlMethod: "_session/goal",
@@ -182,6 +192,7 @@ describe('CodexACPAgent - initialize', () => {
         expect(result._meta).toEqual({
             systemPrompt: {version: 1, append: true, clear: true, maxBytes: 262144},
             steering: {supported: true},
+            sessionRead: {supported: true},
             sessionIndex: {
                 version: 1,
                 capabilities: ["sessionBatchGet", "sessionArchive", "sessionRename", "sessionListSubscribe", "sessionWorktrees"],

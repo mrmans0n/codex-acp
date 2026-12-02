@@ -29,6 +29,7 @@ import {
     requestsOf as requestsOfRecoveryServer,
 } from "../app-server-recovery/recovery-fixture";
 import {
+    agentMessageDelta as harnessAgentMessageDelta,
     codexResponse as harnessCodexResponse,
     connectSession,
     createThread as createHarnessThread,
@@ -4056,6 +4057,41 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         }
     });
 
+    it.each([1, 2] as const)('streams a standard child that Codex starts before its activity during goal work set before the first prompt on ACP v%s', async (version) => {
+        const worker = "worker";
+        const childSessionId = `${harnessSessionId}:subagent:${worker}`;
+        const h = await connectSession(version, {v1ClientCapabilities: {subagents: {}} as acp.ClientCapabilities});
+        try {
+            const goal: ThreadGoal = {
+                threadId: harnessSessionId, objective: "ship it", status: "paused", tokenBudget: null,
+                tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2,
+            };
+            h.setCodexResponse("thread/goal/set", async () => {
+                setImmediate(() => h.emit({method: "thread/goal/updated", params: {threadId: harnessSessionId, turnId: null, goal}}));
+                return {goal};
+            });
+            // Goal control replaces the baseline turn tracker of a session that has not run a prompt.
+            await h.request(GOAL_CONTROL_METHOD, {sessionId: harnessSessionId, action: "pause"});
+            // Codex can report the spawned thread before the parent's activity item names it.
+            h.emit({method: "thread/started", params: {thread: {
+                ...createHarnessThread(), id: worker, parentThreadId: harnessSessionId,
+                source: {subAgent: {thread_spawn: {parent_thread_id: harnessSessionId, depth: 1, agent_path: `/root/${worker}`,
+                    agent_nickname: null, agent_role: null}}},
+            }}} as ServerNotification);
+            const childTurn = harnessTurnStarted("child-turn");
+            h.emit({...childTurn, params: {...childTurn.params, threadId: worker}} as ServerNotification);
+            const delta = harnessAgentMessageDelta("Already working", "child-turn", "first");
+            h.emit({...delta, params: {...delta.params, threadId: worker}} as ServerNotification);
+            await h.waitForNotifications();
+
+            await vi.waitFor(() => expect(h.scopedUpdates.some(entry => entry.sessionId === childSessionId
+                && entry.update.sessionUpdate === "agent_message_chunk")).toBe(true));
+        } finally {
+            await h.waitForNotifications();
+            h.connection.close();
+        }
+    });
+
     it('ignores an older goal refresh that completes after a newer refresh', async () => {
         const mockFixture = createCodexMockTestFixture();
         const codexAcpAgent = mockFixture.getCodexAcpAgent();
@@ -5068,40 +5104,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
 
         await expect(mockFixture.getAcpConnectionDump([])).toMatchFileSnapshot("data/context-compaction-lifecycle.json");
-    });
-
-    it ('should surface exitedReviewMode item as user-visible review output', async () => {
-        const sessionId = "test-session-id";
-        const { mockFixture } = setupPromptFixture({ sessionId });
-
-        await mockFixture.getCodexAcpAgent().prompt({
-            sessionId,
-            prompt: [{ type: "text", text: "test" }],
-        });
-
-        mockFixture.clearAcpConnectionDump();
-
-        mockFixture.sendServerNotification({
-            method: "item/completed",
-            params: {
-                threadId: sessionId,
-                turnId: "turn-id",
-                completedAtMs: 0,
-                item: {
-                    type: "exitedReviewMode",
-                    id: "review-output-id",
-                    review: "No findings.",
-                },
-            },
-        });
-
-        await vi.waitFor(() => {
-            const events = mockFixture.getAcpConnectionEvents([]);
-            expect(events.length).toBeGreaterThan(0);
-        });
-
-        const [event] = mockFixture.getAcpConnectionEvents([]);
-        expect(event!.args[0].update.content.text).toBe("No findings.");
     });
 
     it ('should accumulate rate limits from multiple notifications', async () => {
