@@ -16,7 +16,9 @@ import {AgentMode} from "../../AgentMode";
 import {ApprovalOptionId} from "../../permissions/option-ids";
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import {requestPermissionMeta} from "../../permissions/metadata";
-import {buildMcpPermissionOptions} from "../../permissions/mcp";
+import {buildMcpPermissionOptions, buildMcpPermissionRequest} from "../../permissions/mcp";
+import {AcpToolCallRenderer} from "../../tool-calls/AcpToolCallRenderer";
+import type {McpServerElicitationRequestParams} from "../../app-server/v2";
 
 type CommandParams = CommandExecutionRequestApprovalParams & {
     additionalPermissions?: AdditionalPermissionProfile | null;
@@ -265,6 +267,27 @@ describe("Approval Events", () => {
             expect(allow?._meta?.["permissionPresentation"]).toEqual(
                 neutral ? {version: 1, description: "Allow this request and continue."} : undefined,
             );
+        });
+
+        it.each([
+            {name: "AIR", meta: {jetbrains: {air: {version: 1, capabilities: []}}}, air: true, neutral: false},
+            {name: "the neutral opt-in", meta: {permissionPresentation: {version: 1}}, air: false, neutral: true},
+            {name: "a plain client", meta: {}, air: false, neutral: false},
+        ])("sends the MCP tool approval presentation for $name like the other requests", ({meta, air, neutral}) => {
+            const capabilities = ClientCapabilities.from({_meta: meta});
+            const params = {
+                threadId: "thread", turnId: "turn", serverName: "docs", mode: "form", message: "Allow the docs tool?",
+                requestedSchema: {type: "object", properties: {}}, _meta: null,
+            } as unknown as McpServerElicitationRequestParams;
+            const {request} = buildMcpPermissionRequest("session", params,
+                {isToolApproval: true, persistOptions: new Set(), correlatedCallId: "call-1"},
+                () => "standalone-1", new AcpToolCallRenderer(capabilities));
+            const record = {version: 1, title: "Run MCP tool?", description: "Allow the docs tool?"};
+            expect(request._meta?.["permissionPresentation"]).toEqual(neutral ? record : undefined);
+            expect((request._meta?.["jetbrains"] as {air?: {permission?: unknown}} | undefined)?.air?.permission)
+                .toEqual(air ? record : undefined);
+            expect(request._meta?.["is_mcp_tool_approval"]).toBe(true);
+            expect(request.options).toEqual(buildMcpPermissionOptions(true, new Set(), capabilities));
         });
 
         it("maps ACP cancellation to cancel, not decline", async () => {
