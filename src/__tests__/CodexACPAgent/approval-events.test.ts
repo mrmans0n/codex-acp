@@ -14,6 +14,11 @@ import {
 import type {SessionState} from "../../CodexAcpServer";
 import {AgentMode} from "../../AgentMode";
 import {ApprovalOptionId} from "../../permissions/option-ids";
+import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
+import {requestPermissionMeta} from "../../permissions/metadata";
+import {buildMcpPermissionOptions, buildMcpPermissionRequest} from "../../permissions/mcp";
+import {AcpToolCallRenderer} from "../../tool-calls/AcpToolCallRenderer";
+import type {McpServerElicitationRequestParams} from "../../app-server/v2";
 
 type CommandParams = CommandExecutionRequestApprovalParams & {
     additionalPermissions?: AdditionalPermissionProfile | null;
@@ -242,6 +247,47 @@ describe("Approval Events", () => {
             expect(JSON.stringify(permissionRequest())).not.toContain("exact_command");
             expect(JSON.stringify(permissionRequest())).not.toContain("codex");
             await finish(prompt);
+        });
+
+        it.each([
+            {name: "AIR", meta: {jetbrains: {air: {version: 1, capabilities: []}}}, air: true, neutral: false},
+            {name: "the neutral opt-in", meta: {permissionPresentation: {version: 1}}, air: false, neutral: true},
+            {name: "both", meta: {jetbrains: {air: {version: 1, capabilities: []}}, permissionPresentation: {version: 1}}, air: true, neutral: true},
+            {name: "a malformed opt-in", meta: {permissionPresentation: true}, air: false, neutral: false},
+        ])("sends the presentation records for $name without changing what can be decided", ({meta, air, neutral}) => {
+            const capabilities = ClientCapabilities.from({_meta: meta});
+            const request = requestPermissionMeta(capabilities, "Run command?", "Needed.")._meta;
+            const record = {version: 1, title: "Run command?", description: "Needed."};
+            expect(request?.["permissionPresentation"]).toEqual(neutral ? record : undefined);
+            expect((request?.["jetbrains"] as {air?: {permission?: unknown}} | undefined)?.air?.permission).toEqual(air ? record : undefined);
+
+            const [allow] = buildMcpPermissionOptions(false, new Set(), capabilities);
+            expect(allow?.optionId).toBe("accept");
+            expect(allow?.kind).toBe("allow_once");
+            expect(allow?._meta?.["permissionPresentation"]).toEqual(
+                neutral ? {version: 1, description: "Allow this request and continue."} : undefined,
+            );
+        });
+
+        it.each([
+            {name: "AIR", meta: {jetbrains: {air: {version: 1, capabilities: []}}}, air: true, neutral: false},
+            {name: "the neutral opt-in", meta: {permissionPresentation: {version: 1}}, air: false, neutral: true},
+            {name: "a plain client", meta: {}, air: false, neutral: false},
+        ])("sends the MCP tool approval presentation for $name like the other requests", ({meta, air, neutral}) => {
+            const capabilities = ClientCapabilities.from({_meta: meta});
+            const params = {
+                threadId: "thread", turnId: "turn", serverName: "docs", mode: "form", message: "Allow the docs tool?",
+                requestedSchema: {type: "object", properties: {}}, _meta: null,
+            } as unknown as McpServerElicitationRequestParams;
+            const {request} = buildMcpPermissionRequest("session", params,
+                {isToolApproval: true, persistOptions: new Set(), correlatedCallId: "call-1"},
+                () => "standalone-1", new AcpToolCallRenderer(capabilities));
+            const record = {version: 1, title: "Run MCP tool?", description: "Allow the docs tool?"};
+            expect(request._meta?.["permissionPresentation"]).toEqual(neutral ? record : undefined);
+            expect((request._meta?.["jetbrains"] as {air?: {permission?: unknown}} | undefined)?.air?.permission)
+                .toEqual(air ? record : undefined);
+            expect(request._meta?.["is_mcp_tool_approval"]).toBe(true);
+            expect(request.options).toEqual(buildMcpPermissionOptions(true, new Set(), capabilities));
         });
 
         it("maps ACP cancellation to cancel, not decline", async () => {
