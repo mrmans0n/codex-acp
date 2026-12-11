@@ -8,9 +8,8 @@ import type {Model, Turn} from "./app-server/v2";
 import type {SessionMetadata} from "./SessionMetadata";
 import type {AcpMcpServer, WithAcpMcpServers} from "./McpServerConfig";
 import type {SessionInstructions} from "./ClientSystemPrompt";
-import type {CursorTurn} from "./SessionCursors";
 import {isRewindableThread} from "./SessionRewind";
-import {renderFileCitations} from "./CodexFileCitations";
+import {renderAgentMessageText} from "./agent-message-text/AgentMessageText";
 
 /** The top-level `_meta` key of the client-neutral fork point, see `docs/air-extensions.md`. */
 export const NEUTRAL_FORK_POINT_META_KEY = "forkPoint";
@@ -76,8 +75,8 @@ export type SessionForkDependencies = {
     releaseFailedFork(threadId: string): Promise<void>;
     /** `thread/fork` answered with the thread of the fork. */
     forkCreated(threadId: string): void;
-    /** Finds the turns around the cursor of a fork at a session cursor. */
-    resolveCursorTurn(sessionId: string, cursorId: string): Promise<CursorTurn>;
+    /** Finds the last turn that a fork at a session cursor keeps. */
+    resolveForkTurn(sessionId: string, cursorId: string): Promise<string>;
 };
 
 export async function forkSession(
@@ -156,13 +155,13 @@ function readForkPoint(meta?: Record<string, unknown> | null): ForkPointRequest 
 }
 
 /**
- * The last turn that a fork keeps: the turn before a standard `cursorId`'s turn, or the turn that holds a fork point's
- * message. A fork takes one of them, never both.
+ * The last turn that a fork keeps: the one a standard `cursorId` keeps, or the turn that holds a fork point's message.
+ * A fork takes one of them, never both.
  */
 async function resolveForkTurn(
     request: Pick<acp.ForkSessionRequest, "sessionId" | "cwd" | "cursorId">,
     forkPoint: ForkPointRequest | undefined,
-    dependencies: Pick<SessionForkDependencies, "codexClient" | "resolveCursorTurn">,
+    dependencies: Pick<SessionForkDependencies, "codexClient" | "resolveForkTurn">,
 ): Promise<{lastTurnId?: string; match?: ForkPointMatch}> {
     if (request.cursorId != null) {
         if (forkPoint) {
@@ -170,8 +169,8 @@ async function resolveForkTurn(
                 ? "A fork takes either a cursorId or an AIR fork point, not both"
                 : "A fork takes either a cursorId or a fork point, not both");
         }
-        // The fork keeps the turns before the cursor's turn: `lastTurnId` is the last turn that stays.
-        return {lastTurnId: (await dependencies.resolveCursorTurn(request.sessionId, request.cursorId)).previousTurnId};
+        // `lastTurnId` is the last turn that stays.
+        return {lastTurnId: await dependencies.resolveForkTurn(request.sessionId, request.cursorId)};
     }
     if (!forkPoint) return {};
     const match = await resolveForkPoint(request, forkPoint, dependencies.codexClient);
@@ -197,10 +196,11 @@ async function resolveForkPoint(
     if (idMatch) return idMatch;
 
     if (forkPoint.messageFingerprint) {
-        // The client saw the text with file citations rendered, as the source session sent it.
+        // The client saw the text as the source session sent it: without a trailing heartbeat block, with file
+        // citations rendered.
         const renderCwd = history.thread.cwd ?? request.cwd;
         const clientText = forkPoint.kind === "neutral"
-            ? (text: string) => renderFileCitations(text, renderCwd)
+            ? (text: string) => renderAgentMessageText(text, renderCwd)
             : (text: string) => text;
         const matches = turns.flatMap(turn => turn.items
             .filter(item => item.type === "agentMessage"

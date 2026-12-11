@@ -359,6 +359,20 @@ describe("session/list", () => {
         }
     });
 
+    it("reads the client-neutral opt-in again when the client initializes at another protocol version", async () => {
+        const neutral = {_meta: {sessionIndex: {version: 1}}};
+        const {agent} = await createAgent("neutral");
+        expect(agent.sessionIndex.enabled).toBe(true);
+
+        const v2 = await agent.initializeV2({protocolVersion: 2, info: {name: "test-client", version: "1"}, capabilities: neutral});
+        expect(v2._meta?.["sessionIndex"]).toBeUndefined();
+        expect(agent.sessionIndex.enabled).toBe(false);
+
+        const v1 = await agent.initialize({protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: neutral});
+        expect(v1._meta?.["sessionIndex"]).toMatchObject({version: 1});
+        expect(agent.sessionIndex.enabled).toBe(true);
+    });
+
     async function listRowsWithState(kind: ClientKind): Promise<acp.ListSessionsResponse> {
         const threads = [
             createThread({

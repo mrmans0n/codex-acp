@@ -45,7 +45,9 @@ function updates(client: PromptSession): Update[] {
 function wireCursors(client: PromptSession): Update[] {
     return client.wireMessages.flatMap(message => {
         const params = (message as {method?: string; params?: {update?: Update}}).params;
+        // The cursors before a turn, which a rewind takes: not the end cursors.
         return (message as {method?: string}).method === "session/update" && params?.update?.sessionUpdate === "cursor_update"
+            && String(params.update["cursorId"]).startsWith("before:")
             ? [params.update] : [];
     });
 }
@@ -744,5 +746,32 @@ describe("_session/rewind, live cursor capabilities", () => {
         await runTurn(client, 1, "turn-2");
 
         expect(wireCursors(client).map(cursor => cursor["capabilities"])).toEqual([{fork: {}}]);
+    });
+
+    it.each([
+        ["AIR", rewindClient],
+        ["the neutral form", neutralRewindClient],
+    ] as const)("an end cursor has no rewind, the cursor before a turn has it: %s", async (_name, capabilities) => {
+        client = await connectSession(1, {
+            v1ClientCapabilities: capabilities as never,
+            codexResponses: {
+                "thread/start": async () => ({
+                    thread: {...createThread(), historyMode: "paginated"},
+                    model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                }),
+            },
+        });
+        await runTurn(client, 0, "turn-1");
+        await runTurn(client, 1, "turn-2");
+
+        const cursors = client.wireMessages.flatMap(message => {
+            const params = (message as {method?: string; params?: {update?: Update}}).params;
+            return (message as {method?: string}).method === "session/update" && params?.update?.sessionUpdate === "cursor_update"
+                ? [params.update] : [];
+        });
+        const endCursors = cursors.filter(cursor => String(cursor["cursorId"]).startsWith("after:"));
+        expect(endCursors.length).toBeGreaterThan(0);
+        expect(endCursors.map(cursor => cursor["capabilities"])).toEqual(endCursors.map(() => ({fork: {}})));
+        expect(wireCursors(client).map(cursor => cursor["capabilities"])).toEqual([{fork: {}, rewind: {}}]);
     });
 });

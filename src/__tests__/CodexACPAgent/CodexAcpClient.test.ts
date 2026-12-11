@@ -1,7 +1,10 @@
 // noinspection ES6RedundantAwait
 
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 import {createHash} from "node:crypto";
+import {mkdir, mkdtemp, realpath, rm, symlink, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {CODEX_API_KEY_ENV_VAR, OPENAI_API_KEY_ENV_VAR, type CodexAuthRequest} from "../../CodexAuthMethod";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {
@@ -122,6 +125,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             // The auth check of session/new. The session open reuses this read, so it reads the account once.
             "account/read",
             "permissionProfile/list",
+            "configRequirements/read",
             "config/read",
             "thread/start",
             "model/list",
@@ -633,7 +637,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
     });
 
-    function createPermissionProfileFixture(config: Record<string, unknown>) {
+    function createPermissionProfileFixture(
+        config: Record<string, unknown>,
+        readRequirements: () => Promise<unknown> = async () => ({requirements: null}),
+    ) {
         vi.stubEnv("INITIAL_AGENT_MODE", undefined);
         const mockFixture = createCodexMockTestFixture();
         const codexAcpClient = mockFixture.getCodexAcpClient();
@@ -644,6 +651,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         vi.spyOn(codexAcpClient, "getAccount").mockResolvedValue({account: null, userId: null, requiresOpenaiAuth: false});
         vi.spyOn(codexAppServerClient, "listSkills").mockResolvedValue({data: []});
         const configReadSpy = vi.spyOn(codexAppServerClient, "configRead").mockResolvedValue({config} as any);
+        vi.spyOn(codexAppServerClient, "configRequirementsRead").mockImplementation(readRequirements as any);
         const listPermissionProfilesSpy = vi.spyOn(codexAppServerClient, "listPermissionProfiles")
             .mockResolvedValueOnce({
                 data: [{id: ":workspace", description: null, allowed: true}],
@@ -663,7 +671,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             approvalPolicy: "on-request",
             approvalsReviewer: "user",
         };
-        vi.spyOn(codexAppServerClient, "threadStart").mockResolvedValue(threadResponse as any);
+        const threadStart = vi.spyOn(codexAppServerClient, "threadStart").mockResolvedValue(threadResponse as any);
         vi.spyOn(codexAppServerClient, "threadResume").mockResolvedValue(threadResponse as any);
         vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue(threadResponse as any);
         vi.spyOn(codexAppServerClient, "threadReadWithHistory").mockResolvedValue({thread: threadResponse.thread} as any);
@@ -671,8 +679,31 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             data: [createTestModel({id: "gpt-5"})],
             nextCursor: null,
         });
-        return {codexAcpAgent, listPermissionProfilesSpy, configReadSpy};
+        return {codexAcpAgent, listPermissionProfilesSpy, configReadSpy, threadStart};
     }
+
+    it("preserves inherited trust for additional directories outside the working directory's config layers", async () => {
+        const dir = await realpath(await mkdtemp(join(tmpdir(), "codex-acp-roots-")));
+        onTestFinished(() => rm(dir, {recursive: true, force: true}));
+        const cwd = join(dir, "workspace");
+        const project = join(dir, "project");
+        const child = join(project, "child");
+        const alias = join(dir, "alias");
+        await mkdir(cwd);
+        await mkdir(child, {recursive: true});
+        await writeFile(join(project, "project.marker"), "");
+        await symlink(child, alias, "junction");
+        const {codexAcpAgent, threadStart} = createPermissionProfileFixture({
+            project_root_markers: ["project.marker"], projects: {[project]: {trust_level: "untrusted"}},
+        });
+
+        await codexAcpAgent.newSession({cwd, additionalDirectories: [child, alias], mcpServers: []});
+
+        expect(threadStart.mock.calls[0]![0].config).toMatchObject({
+            sandbox_workspace_write: {writable_roots: [child, alias]},
+        });
+        expect(threadStart.mock.calls[0]![0].config?.["projects"]).toEqual({[cwd]: {trust_level: "trusted"}});
+    });
 
     it.each([
         "newSession", "loadSession", "resumeSession", "forkSession",
@@ -695,6 +726,30 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             approvalPolicy: "never",
             approvalsReviewer: "auto_review",
         });
+    });
+
+    it.each([
+        "newSession", "loadSession", "resumeSession", "forkSession",
+    ] as const)('offers only the modes that managed requirements allow via %s', async method => {
+        const {codexAcpAgent} = createPermissionProfileFixture({}, async () => ({
+            requirements: {allowedApprovalsReviewers: ["user"], allowedApprovalPolicies: null, allowedSandboxModes: null},
+        }));
+
+        const session = await codexAcpAgent[method]({cwd: "/workspace", mcpServers: [], sessionId: "thread-id"});
+
+        expect(session.modes?.availableModes.map(mode => mode.id))
+            .toEqual(["read-only", "workspace-write", "agent-full-access", "permission-profile:team-default"]);
+    });
+
+    it('offers every mode when Codex cannot read the requirements', async () => {
+        const {codexAcpAgent} = createPermissionProfileFixture({}, async () => {
+            throw new Error("method not found");
+        });
+
+        const session = await codexAcpAgent.newSession({cwd: "/workspace", mcpServers: []});
+
+        expect(session.modes?.availableModes.map(mode => mode.id))
+            .toEqual([...AgentMode.all().map(mode => mode.id), "permission-profile:team-default"]);
     });
 
     it.each([
@@ -976,6 +1031,27 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 data: {forkPoint: {messageId: "stale-id", reason: "notFound"}},
             });
             expect(threadForkSpy).not.toHaveBeenCalled();
+        });
+
+        it('matches the fingerprint of the text the client saw, without a trailing heartbeat block', async () => {
+            const heartbeat = [
+                "<heartbeat>",
+                "<automation_id>daily-work-monitor</automation_id>",
+                "<decision>NOTIFY</decision>",
+                "<message>Nothing needs your attention.</message>",
+                "</heartbeat>",
+            ].join("\n");
+            const visibleText = "The monitor found nothing new.\n\n";
+            const visibleFingerprint = `sha256:${createHash("sha256").update(visibleText, "utf8").digest("hex")}`;
+            const {forked, threadForkSpy} = await forkAt({messageId: "stale-id", messageFingerprint: visibleFingerprint}, [
+                {id: "turn-1", items: [{type: "agentMessage", id: "item-1", text: `${visibleText}${heartbeat}`}]},
+                {id: "turn-2", items: [{type: "agentMessage", id: "item-2", text: "Later"}]},
+            ]);
+
+            await expect(forked).resolves.toMatchObject({
+                forkPoint: {boundary: "turn", messageId: "item-1", turnId: "turn-1", lastItemId: "item-1", matchedBy: "fingerprint"},
+            });
+            expect(threadForkSpy).toHaveBeenCalledWith(expect.objectContaining({lastTurnId: "turn-1"}));
         });
 
         it.each([
@@ -1715,6 +1791,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         return {
             id,
             items: [],
+            clientTurnId: null,
             rootTurnId: null,
             itemsView: "notLoaded" as const,
             status,
@@ -2103,6 +2180,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             turn: {
                 id: "turn-id",
                 items: [],
+                clientTurnId: null,
                 rootTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
@@ -4466,7 +4544,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
 
         await codexAcpAgent.authenticate({methodId: "api-key"});
 
-        expect(authenticateSpy).toHaveBeenCalledWith({methodId: "api-key"}, undefined, undefined);
+        expect(authenticateSpy).toHaveBeenCalledWith({methodId: "api-key"}, undefined, expect.any(AbortSignal));
         expect(getAccountSpy).toHaveBeenCalledTimes(4);
         expect(codexAcpAgent.getSessionState(session1.sessionId)).toMatchObject({
             account: { type: "apiKey" },
@@ -4523,7 +4601,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         };
         await codexAcpAgent.authenticate(gatewayAuthRequest);
 
-        expect(authenticateSpy).toHaveBeenCalledWith(gatewayAuthRequest, undefined, undefined);
+        expect(authenticateSpy).toHaveBeenCalledWith(gatewayAuthRequest, undefined, expect.any(AbortSignal));
         expect(getAccountSpy).toHaveBeenCalledTimes(1);
         expect(codexAcpAgent.getSessionState(session.sessionId)).toMatchObject({
             account: { type: "apiKey" },
@@ -4751,6 +4829,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             turn: {
                 id: "turn-id",
                 items: [],
+                clientTurnId: null,
                 rootTurnId: null,
                 itemsView: "notLoaded",
                 status: "inProgress",
@@ -4765,6 +4844,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             turn: {
                 id: "turn-id",
                 items: [],
+                clientTurnId: null,
                 rootTurnId: null,
                 itemsView: "notLoaded",
                 status: "completed",
@@ -4787,6 +4867,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             turn: {
                 id: turnId,
                 items: [],
+                clientTurnId: null,
                 rootTurnId: null,
                 itemsView: "notLoaded",
                 status: "inProgress",
@@ -4804,6 +4885,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             turn: {
                 id: "review-turn-id",
                 items: [],
+                clientTurnId: null,
                 rootTurnId: null,
                 itemsView: "notLoaded",
                 status,
@@ -5003,7 +5085,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         await expect(mockFixture.getAcpConnectionDump([])).toMatchFileSnapshot("data/command-status-with-rate-limits.json");
     });
 
-    it ('should refresh the complete rate-limit snapshot for status', async () => {
+    it.each([
+        {unit: "credit", used: "8000", limit: "25000", expected: "8,000 of 25,000 credits"},
+        {unit: "usd", used: "8.25", limit: "25", expected: "$8.25 of $25.00"},
+    ] as const)('should refresh the complete rate-limit snapshot for status ($unit)', async ({unit, used, limit, expected}) => {
         const {mockFixture, sessionState} = setupPromptFixture();
         vi.spyOn(mockFixture.getCodexAcpClient(), "getRateLimits").mockResolvedValue({
             ordinaryUsageAllowed: null,
@@ -5014,8 +5099,9 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 secondary: {usedPercent: 25, resetsAt: null, windowDurationMins: 10080},
                 credits: {hasCredits: false, unlimited: false, balance: "0"},
                 individualLimit: {
-                    limit: "25000",
-                    used: "8000",
+                    unit,
+                    limit,
+                    used,
                     remainingPercent: 72,
                     resetsAt: Date.UTC(2026, 8, 30, 12) / 1000,
                 },
@@ -5040,7 +5126,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         expect(dump).toContain("**Codex Weekly limit:** 75% left");
         expect(dump).toContain("**Codex Credits:** 0");
         expect(dump).toContain(
-            "**Codex individual spend limit:** 72% left (8,000 of 25,000 credits used; resets Sep 30)",
+            `**Codex individual spend limit:** 72% left (${expected} used; resets Sep 30)`,
         );
     });
 
