@@ -290,6 +290,13 @@ import {
 } from "./AirExtension";
 import type {SessionOptionMetadata} from "./SessionMetadata";
 import {NEUTRAL_SESSION_INDEX_META_KEY} from "./SessionIndex";
+import {
+    clientRequestsNeutralForkPoint,
+    forkPointNotNegotiatedError,
+    hasNeutralForkPoint,
+    NEUTRAL_FORK_POINT_META_KEY,
+    neutralForkPointCapability,
+} from "./SessionFork";
 import {SessionIndexService} from "./SessionIndexService";
 import type {SessionIndexTitleState} from "./SessionIndexTitles";
 import {ASYNC_TASK_STOP_METHOD, asyncTaskCapability} from "./async-tasks/AsyncTaskExtension";
@@ -615,6 +622,8 @@ export class CodexAcpServer {
     /** The capability choices of the client for tool call and plan reports. */
     private capabilities: ClientCapabilities;
     private booleanConfigOptionsSupported: boolean;
+    /** Whether the client opted into the client-neutral `session/fork` `_meta.forkPoint`. */
+    private neutralForkPointSupported = false;
     /** Last `authStatus` pushed to the client; used to suppress duplicates. */
     private currentAuthStatus: AuthStatus | null;
     private acpAuthStatus: acp.AuthStatusResponse = {state: "unknown"};
@@ -981,6 +990,7 @@ export class CodexAcpServer {
         this.capabilities = version === 2 ? ClientCapabilities.fromV2(capabilities) : ClientCapabilities.from(capabilities);
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
         this.booleanConfigOptionsSupported = version === 2 || clientSupportsBooleanConfigOptions(capabilities);
+        this.neutralForkPointSupported = clientRequestsNeutralForkPoint(capabilities);
         // The client-neutral session index is an ACP v1 extension.
         this.sessionIndex.configure(capabilities, {neutral: version === 1});
         // The hook review is an ACP v1 extension; a v2 connection, also after a renegotiation, has none.
@@ -1141,6 +1151,10 @@ export class CodexAcpServer {
                 "async-tasks": asyncTaskCapability(),
             } : {}),
             ...(this.hookReview.enabled ? {codexHooks: {version: 1, reviewToken: true}} : {}),
+            // The client-neutral fork point, see `docs/air-extensions.md`.
+            ...(this.neutralForkPointSupported ? {
+                [NEUTRAL_FORK_POINT_META_KEY]: neutralForkPointCapability(),
+            } : {}),
             // The session index for a client that opted in without AIR, see `docs/air-extensions.md`.
             ...(neutralSessionIndex ? {
                 [NEUTRAL_SESSION_INDEX_META_KEY]: neutralSessionIndex,
@@ -1524,6 +1538,7 @@ export class CodexAcpServer {
             | WithAcpMcpServers<acp.ResumeSessionRequest>
             | WithAcpMcpServers<acp.ForkSessionRequest>,
         operation: "new" | "resume" | "fork" = "sessionId" in request ? "resume" : "new",
+        onForked?: (metadata: SessionMetadata) => void,
     ): Promise<[SessionId, LegacySessionModelState, SessionModeState]> {
         validateInitialConfigOptions(request.configOptions);
         clientSystemPromptText(request.systemPrompt);
@@ -1595,6 +1610,7 @@ export class CodexAcpServer {
                     ),
                 );
             });
+            onForked?.(sessionMetadata);
         } else {
             logger.log(`Create new session...`);
             sessionMetadata = await this.runWithProcessCheck(() => {
@@ -2718,6 +2734,9 @@ export class CodexAcpServer {
         }
         params = this.withV1SessionInstructionAppend(params);
         clientSystemPromptText(params.systemPrompt);
+        if (hasNeutralForkPoint(params._meta) && !this.neutralForkPointSupported) {
+            throw forkPointNotNegotiatedError();
+        }
         this.assertInstructionsReady(params.sessionId);
         return this.hookReview.run(params.cwd, params._meta,
             () => this.sessionIndex.forking(params.sessionId, () => this.createFork(params)));
@@ -2731,12 +2750,16 @@ export class CodexAcpServer {
         if (appServer) await appServer;
         logger.log("Forking session...", {sessionId: params.sessionId});
         try {
-            const [sessionId, , modeState] = await this.tryCreateSession(params, "fork");
+            let forkPoint: SessionMetadata["forkPoint"];
+            const [sessionId, , modeState] = await this.tryCreateSession(params, "fork", metadata => {
+                forkPoint = metadata.forkPoint;
+            });
             logger.log("Session forked", {sourceSessionId: params.sessionId, sessionId});
             return {
                 sessionId,
                 modes: modeState,
                 ...this.createSessionConfigOptionsResponse(this.getSessionState(sessionId)),
+                ...(forkPoint ? {_meta: {[NEUTRAL_FORK_POINT_META_KEY]: forkPoint}} : {}),
             };
         } catch (e) {
             const error = e instanceof Error ? e : new Error(String(e));
@@ -2748,10 +2771,11 @@ export class CodexAcpServer {
     async forkSessionV2(params: acpV2.ForkSessionRequest): Promise<acpV2.ForkSessionResponse> {
         const {systemPrompt, configOptions, ...rest} = params;
         const request = {...rest, systemPrompt: toV1SystemPrompt(systemPrompt), ...toV1InitialConfigOptions(configOptions)};
-        const {sessionId} = await this.forkSession(request);
+        const {sessionId, _meta} = await this.forkSession(request);
         return {
             sessionId,
             ...this.createSessionSetupResponseV2(this.getSessionState(sessionId)),
+            ...(_meta ? {_meta} : {}),
         };
     }
 
