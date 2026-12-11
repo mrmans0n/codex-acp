@@ -180,6 +180,7 @@ export class AsyncQuestionElicitations {
         private readonly sessionId: string,
         private readonly clientCapabilities: acp.ClientCapabilities | null,
         private readonly client: AsyncQuestionClient,
+        private readonly neutralCustomAnswer = false,
     ) {}
 
     /** Opens the questions of a completed async message without waiting for an answer. */
@@ -214,7 +215,7 @@ export class AsyncQuestionElicitations {
             mode: "form",
             message: questionTitle(questions),
             requestedSchema: {
-                ...buildUserInputSchema(questions, this.clientCapabilities, false),
+                ...buildUserInputSchema(questions, this.clientCapabilities, false, this.neutralCustomAnswer),
                 description: "Codex keeps working while you answer. Your answer continues the conversation.",
             },
             _meta: {codex: {delivery: "async"}},
