@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "baseTag": "v2.13.0",
+  "baseTag": "v2.14.0",
   "patches": [
     {
       "name": "goal-opt-in",
@@ -171,16 +171,17 @@
         "904a70d49d475624477126e3e4bd003a933c44e9",
         "4573e4f6ef2f58dc01c5f5a9cabc40679b4bb1d8",
         "25ed8f51b0e0486209b0e5d35a1f7959768164e2",
-        "43dd9c5b251752ddf009baec2507dae8428d32b7"
+        "43dd9c5b251752ddf009baec2507dae8428d32b7",
+        "86878ea9469653f4cd0ad1b2db93b52950f3fa28"
       ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
-        "originalCommit": "43dd9c5b251752ddf009baec2507dae8428d32b7",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28",
         "action": "adapt",
-        "replacementCommit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28"
+        "replacementCommit": "8ceb35d4a7e06a8da42520f6eed9210f9befbb36"
       },
-      "appliedCommit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28"
+      "appliedCommit": "8ceb35d4a7e06a8da42520f6eed9210f9befbb36"
     },
     {
       "name": "neutral-session-index",
@@ -208,16 +209,17 @@
         "a1bfcc7e287a6eca4b52875336b720147b65ea5d",
         "688db7ea47cebc7739d07499bfc354f9194051da",
         "ccce7b4473982c334854b239d31e75dee3dda212",
-        "bf9872b27392b8e9fca5ce578c9b9802e0965f6a"
+        "bf9872b27392b8e9fca5ce578c9b9802e0965f6a",
+        "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff"
       ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
-        "originalCommit": "bf9872b27392b8e9fca5ce578c9b9802e0965f6a",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff",
         "action": "adapt",
-        "replacementCommit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff"
+        "replacementCommit": "0af70080fc309bd274606524eb0559ecd9edc19e"
       },
-      "appliedCommit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff"
+      "appliedCommit": "0af70080fc309bd274606524eb0559ecd9edc19e"
     },
     {
       "name": "neutral-codex-hook-review",
@@ -249,16 +251,17 @@
         "2341b05f7b74c45d21746f3ec7a617997a705b3a",
         "2662df652707ac2c46068669a48737511f6eaf40",
         "a2b37d3513d138f12c2b79842b54e65bda687621",
-        "23658664d761aa79ee379540c968deaf0c52944e"
+        "23658664d761aa79ee379540c968deaf0c52944e",
+        "46988292130674aac4134da2fb0caa2caebf7abf"
       ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
-        "originalCommit": "23658664d761aa79ee379540c968deaf0c52944e",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "46988292130674aac4134da2fb0caa2caebf7abf",
         "action": "adapt",
-        "replacementCommit": "46988292130674aac4134da2fb0caa2caebf7abf"
+        "replacementCommit": "f6bfbeef72fb7a9d41a263b67326692dcbf692ee"
       },
-      "appliedCommit": "46988292130674aac4134da2fb0caa2caebf7abf"
+      "appliedCommit": "f6bfbeef72fb7a9d41a263b67326692dcbf692ee"
     },
     {
       "name": "neutral-codex-hook-review-execution",
@@ -365,16 +368,17 @@
         "fdcc23cba576cf69aeb098d0b954f5d54cd1546d",
         "5fe00d9058b415d0a3afc94dc57af16e2f2f7d07",
         "beea5336305d56fb2a9082eb48c217e3a53429de",
-        "5f2b5947de8a9c98beb801938908633e1016f580"
+        "5f2b5947de8a9c98beb801938908633e1016f580",
+        "bf806a255a3b303abb09cd198d09120eff706036"
       ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
-        "originalCommit": "5f2b5947de8a9c98beb801938908633e1016f580",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "bf806a255a3b303abb09cd198d09120eff706036",
         "action": "adapt",
-        "replacementCommit": "bf806a255a3b303abb09cd198d09120eff706036"
+        "replacementCommit": "e950fd1e5afff3d5523d18cf048fdf40b696f767"
       },
-      "appliedCommit": "bf806a255a3b303abb09cd198d09120eff706036"
+      "appliedCommit": "e950fd1e5afff3d5523d18cf048fdf40b696f767"
     },
     {
       "name": "neutral-diff-patch",
@@ -402,16 +406,17 @@
       "disposition": "active",
       "retiredCommits": [
         "4ab2596b598e955944c2c1908a8765f24147c88d",
-        "c51a9ec2ff2c880668c7b680622533fa1d241364"
+        "c51a9ec2ff2c880668c7b680622533fa1d241364",
+        "af7bb26f2d4f4024d28b033468815e4457a5eced"
       ],
       "lastResolution": {
-        "fromTag": "v2.7.0",
-        "toTag": "v2.8.0",
-        "originalCommit": "c51a9ec2ff2c880668c7b680622533fa1d241364",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "af7bb26f2d4f4024d28b033468815e4457a5eced",
         "action": "adapt",
-        "replacementCommit": "af7bb26f2d4f4024d28b033468815e4457a5eced"
+        "replacementCommit": "c8a27cd342e1c370a7f0ef0f9f4c650a9e9b4202"
       },
-      "appliedCommit": "af7bb26f2d4f4024d28b033468815e4457a5eced"
+      "appliedCommit": "c8a27cd342e1c370a7f0ef0f9f4c650a9e9b4202"
     },
     {
       "name": "neutral-session-failure",
@@ -447,16 +452,17 @@
         "8aaab396bdeb02f67061d2bf332b67dd4246a6b6",
         "3f967164f1bbc784f3fb12df223cc5a93589e009",
         "97fc9ba2d9a952469e5b41647da56848016b605b",
-        "dec1e1cfbba0d67141ea5c4b361e2a8a8b1c2b2b"
+        "dec1e1cfbba0d67141ea5c4b361e2a8a8b1c2b2b",
+        "671ad1b683c023e333f38c7f38b352321936d6b3"
       ],
       "lastResolution": {
-        "fromTag": "v2.10.0",
-        "toTag": "v2.12.0",
-        "originalCommit": "dec1e1cfbba0d67141ea5c4b361e2a8a8b1c2b2b",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "671ad1b683c023e333f38c7f38b352321936d6b3",
         "action": "adapt",
-        "replacementCommit": "671ad1b683c023e333f38c7f38b352321936d6b3"
+        "replacementCommit": "7df8a865e460ce0d64027f0e489345602f668407"
       },
-      "appliedCommit": "671ad1b683c023e333f38c7f38b352321936d6b3"
+      "appliedCommit": "7df8a865e460ce0d64027f0e489345602f668407"
     },
     {
       "name": "neutral-agent-file-change-report",
@@ -521,16 +527,17 @@
       "disposition": "active",
       "retiredCommits": [
         "295ebe128a39c2c54be3619106799693f22dd0e5",
-        "aae160b32e2fd230bf5c2c10e1eb5508e471d53b"
+        "aae160b32e2fd230bf5c2c10e1eb5508e471d53b",
+        "24364df72c92f29aae030d9fe1c7d73dc15fc9be"
       ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
-        "originalCommit": "aae160b32e2fd230bf5c2c10e1eb5508e471d53b",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
+        "originalCommit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be",
         "action": "adapt",
-        "replacementCommit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be"
+        "replacementCommit": "bd674c9a966d78b7ad2732c246d247aa7c1403b2"
       },
-      "appliedCommit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be"
+      "appliedCommit": "bd674c9a966d78b7ad2732c246d247aa7c1403b2"
     },
     {
       "name": "neutral-recommended-config-value",
@@ -646,13 +653,17 @@
         "src/__tests__/CodexACPAgent/session-rewind.test.ts"
       ],
       "disposition": "active",
-      "retiredCommits": [],
+      "retiredCommits": [
+        "ebb1cce3215c0560d39ba05af0e6d69de0260a5d"
+      ],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
         "originalCommit": "ebb1cce3215c0560d39ba05af0e6d69de0260a5d",
-        "action": "retain"
-      }
+        "action": "adapt",
+        "replacementCommit": "357095cfc796654603a7c4d9f033272959f6844d"
+      },
+      "appliedCommit": "357095cfc796654603a7c4d9f033272959f6844d"
     },
     {
       "name": "neutral-reasoning-efforts",
@@ -672,8 +683,8 @@
       "disposition": "active",
       "retiredCommits": [],
       "lastResolution": {
-        "fromTag": "v2.12.1",
-        "toTag": "v2.13.0",
+        "fromTag": "v2.13.0",
+        "toTag": "v2.14.0",
         "originalCommit": "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
         "action": "retain"
       }
@@ -695,7 +706,9 @@
     "e1c2b309066c20776627cc83b46a7d3b21914e4c",
     "313dcc48ffe9409c792d0d965e772d1f4a0bb791",
     "694465e91cc13dac07a381c4c470d57d034fe512",
-    "bc1c29702ffa359f06edb2aaa0914b190ad33abf"
+    "bc1c29702ffa359f06edb2aaa0914b190ad33abf",
+    "4232283925521b3f5428491e89417b9972c464dd",
+    "02d8137e7b68ed72f9c7ee53901b5ba6e8fa761d"
   ],
   "preservedTransitions": [],
   "downstreamTransitions": [
@@ -764,6 +777,18 @@
       ],
       "action": "adapt",
       "replacementCommit": "4232283925521b3f5428491e89417b9972c464dd"
+    },
+    {
+      "fromTag": "v2.13.0",
+      "toTag": "v2.14.0",
+      "commit": "4232283925521b3f5428491e89417b9972c464dd",
+      "subject": "chore: retain downstream workflows for review (adapted to v2.12.1)",
+      "patchId": "2a56507b590b1a51753416de4c79b391c77790a2",
+      "equivalentCommits": [
+        "02d8137e7b68ed72f9c7ee53901b5ba6e8fa761d"
+      ],
+      "action": "adapt",
+      "replacementCommit": "9aacf9a0dece10d188f64345f67d80a7db82c9aa"
     }
   ]
 }

@@ -1,17 +1,17 @@
 {
   "schemaVersion": 2,
-  "fromTag": "v2.12.1",
-  "toTag": "v2.13.0",
-  "toCommit": "71ac83e8f1cef0ebf2d9d4187c534c8005ac2dd2",
+  "fromTag": "v2.13.0",
+  "toTag": "v2.14.0",
+  "toCommit": "4cbb1beb6f8daf675c4b79fb79123994db70b593",
   "canonicalHead": null,
   "patches": [
     {
       "name": "goal-opt-in",
       "originalCommit": "97aa595ba69c62e896375ea2442358d45d66af74",
-      "commit": "0baf53fb3da82c6d4a7e99425a24b836f7d871d9",
-      "appliedCommit": "0baf53fb3da82c6d4a7e99425a24b836f7d871d9",
+      "commit": "21139ef19b93c417920dfa7049db28e02ac63bb5",
+      "appliedCommit": "21139ef19b93c417920dfa7049db28e02ac63bb5",
       "disposition": "active",
-      "patchId": "6269f3d9c1e1d52072099eb637690df4955df940",
+      "patchId": "502fa21988344c560170b5b68c11df5f75e79ea7",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
@@ -20,10 +20,9 @@
         "src/__tests__/CodexACPAgent/initialize.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "21139ef19b93c417920dfa7049db28e02ac63bb5",
+        "action": "retain",
         "automatic": false,
-        "rationale": "0baf53f conflicted with the `_session/read` series, which adds `[SESSION_READ_META_KEY]: sessionReadCapability()` to every initialize `_meta` on the line where the patch adds the non-AIR goal capability. The adaptation 21139ef keeps both keys (upstream's first) and adds upstream's `sessionRead` entry to the patch's initialize test, which compares the whole `_meta`: without that line the test fails on v2.13.0. Upstream does not touch goal events, goalSessionInfoUpdate, the goal snapshot or the negotiation, and `_session/read` subscribes to nothing, so it publishes no goal state. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, src/CodexEventHandler.ts, docs/air-extensions.md and the initialize test. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. With #855 the client capabilities are read in initializeClient for each initialize, so the non-AIR goal capability follows a renegotiation like every other capability; upstream does not touch goal events, goalSessionInfoUpdate, ThreadGoalSnapshot or GoalExtension, and its initialize additions (`quota`, new AIR capability names) are outside the `_meta` keys the patch's test compares. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/thread-goal-events.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts"
@@ -33,20 +32,21 @@
     {
       "name": "async-tasks-opt-in",
       "originalCommit": "16817016d25a9eed9f3dc7cd1cbdf446569e179d",
-      "commit": "cbbbe734db3917a4f96edbf30a7b9df12a688a47",
-      "appliedCommit": "cbbbe734db3917a4f96edbf30a7b9df12a688a47",
+      "commit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
+      "appliedCommit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
       "disposition": "active",
-      "patchId": "12e4cc98559220e6be4b214e7c0eb65c938e2635",
+      "patchId": "154f8ddca331a47e1050178e0159d3b2bb361859",
       "classification": "overlap",
       "overlappingFiles": [
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts"
+        "src/__tests__/CodexACPAgent/async-tasks.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/async-tasks/CodexBackgroundTasks.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
+        "action": "retain",
         "automatic": false,
-        "rationale": "cbbbe73 replays cleanly, but its initialize test compares the whole `_meta` of an opted-in non-AIR client and fails on v2.13.0 with upstream's new `_meta.sessionRead`. The adaptation 4373a53 adds upstream's key to that expectation; every other line equals cbbbe73. Upstream's history replay now checks `asyncTasks` before restoring child background terminals because a `_session/read` replay has no open session; the neutral opt-in, its ACP v1 rule, the events and the stop route are unchanged. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, src/async-tasks/CodexBackgroundTasks.ts and the async task and initialize tests. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. #872 changes when ACP v2 background terminals and released children are listed (token usage, explicit waits, `background: null`); the client-neutral opt-in is an ACP v1 extension whose events, snapshot and stop route keep their shape, and AsyncTaskExtension is untouched. The patch's async task tests pass at the replay point. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/async-tasks.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
@@ -57,20 +57,19 @@
     {
       "name": "goal-before-first-prompt",
       "originalCommit": "9d2c300ec82da759d3a1606962c04304d2e60fa7",
-      "commit": "919c1b6fa1b5a1b441c5846a5ec98dc88cdd376b",
-      "appliedCommit": "919c1b6fa1b5a1b441c5846a5ec98dc88cdd376b",
+      "commit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
+      "appliedCommit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
       "disposition": "active",
-      "patchId": "6a7b0c36399bbec6b9a1fba54094167ddc92e0ec",
+      "patchId": "426c3ade7968e6437d768f0cdd87d713d1072f64",
       "classification": "overlap",
       "overlappingFiles": [
         "src/CodexAcpServer.ts",
         "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
+        "action": "retain",
         "automatic": false,
-        "rationale": "919c1b6 replays cleanly, but #824/#825 replaced the boolean `supportsSubagents` argument of `subscribeToSessionEvents` with the SubagentProtocol: with the standard protocol a child is attached as soon as Codex reports its spawned `thread/started`, before the parent's activity item. The patch's pre-prompt subscription, which replaces the baseline turn tracker, still passed `this.supportsNativeSubagents()` (TS2345; at run time `true` is never \"standard\"). The adaptation b41f383 passes `this.subagentProtocol` like upstream's prompt subscription and tracker. A new test in CodexAcpClient.test.ts (ACP v1 and v2, standard subagents) emits the child's `thread/started` during goal work set before the first prompt and expects the child's message on its child session; with the old boolean both cases fail. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts and CodexAcpClient.test.ts. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. The pre-prompt goal subscription still builds its handler through subscribeSessionEvents, which upstream builds without an account quota; the event handler's new optional parameter is positional after the existing ones (see neutral-session-failure), so the subscription, its app-server binding and its re-binding after a crash or provider restart are unchanged. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
         ]
@@ -79,10 +78,10 @@
     {
       "name": "session-system-prompt-append",
       "originalCommit": "fc0eb68e9be4d407397cd6bf22620f304afaab96",
-      "commit": "43dd9c5b251752ddf009baec2507dae8428d32b7",
-      "appliedCommit": "43dd9c5b251752ddf009baec2507dae8428d32b7",
+      "commit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28",
+      "appliedCommit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28",
       "disposition": "active",
-      "patchId": "9df50ff0bc88e2f607a5901c192ffd2c8de13af8",
+      "patchId": "1b64c21297ee4a7333abee8206d324cabcf6807e",
       "classification": "overlap",
       "overlappingFiles": [
         "README.md",
@@ -131,15 +130,14 @@
       ],
       "resolution": {
         "action": "adapt",
-        "commit": "86878ea9469653f4cd0ad1b2db93b52950f3fa28",
+        "commit": "8ceb35d4a7e06a8da42520f6eed9210f9befbb36",
         "automatic": false,
-        "rationale": "43dd9c5 conflicted with the `_session/read` series in the 33 AIR scenario recordings and scenarios/baseline.ts: upstream adds `_meta.sessionRead` to the v1 initialize response, line 0, where the patch adds `_meta.systemPrompt`. The adaptation 86878ea keeps upstream's line plus the patch's key in every recording (a JSON merge with sorted keys; nothing else differs) and adds both keys in the baseline. The other conflicts are context: resumeSession applies the ACP v1 append alias before upstream's trackExistingSessionOpen wrapper, the test utilities keep upstream's `Turn` import, and the compatibility notes keep upstream's MCP tool call title fix. `_session/read` takes no systemPrompt and opens no session. Replacing a recording's line with either side's line alone turns its AIR golden snapshot red. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "86878ea conflicted on line 0 of the 33 AIR scenario recordings and the baseline rule: #865 adds `agentCapabilities.quota` (and #828/#829 add AIR capability names) to the same initialize response where the patch adds `_meta.systemPrompt`. The adaptation 8ceb35d keeps upstream's v2.14.0 line plus the key paths the patch changed against the v2.13.0 line (a JSON merge with sorted keys; no key path is changed by both sides), the baseline keeps upstream's `quota: {}` with the patch's `meta`, and the compatibility notes keep upstream's new bug-fix line next to the patch's feature line. The append stays ACP v1 only in the shared initializeClient. Either side's initialize line alone turns the AIR golden snapshot red. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/SessionInstructions.test.ts",
           "src/__tests__/CodexACPAgent/session-instructions.test.ts",
           "src/__tests__/CodexACPAgent/session-instructions-native.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/data/initialize-v1-routed-response.json",
           "src/__tests__/scenarios/client-profiles.test.ts"
         ]
       }
@@ -147,22 +145,23 @@
     {
       "name": "neutral-session-index",
       "originalCommit": "bf6dd64df0bf990d6528ceaa62c5ba94c8ba9cb0",
-      "commit": "bf9872b27392b8e9fca5ce578c9b9802e0965f6a",
-      "appliedCommit": "bf9872b27392b8e9fca5ce578c9b9802e0965f6a",
+      "commit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff",
+      "appliedCommit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff",
       "disposition": "active",
-      "patchId": "480354d80c6e950d562f953c906540dac18a6d5e",
+      "patchId": "67eb06ee714e7a221565bfbf80f54673b0fdacbd",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts",
-        "src/__tests__/CodexACPAgent/session-index.test.ts"
+        "src/SessionIndex.ts",
+        "src/SessionIndexService.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
       ],
       "resolution": {
         "action": "adapt",
-        "commit": "91c6f778dad9ce4fc47f5187795cf4a6c83b60ff",
+        "commit": "0af70080fc309bd274606524eb0559ecd9edc19e",
         "automatic": false,
-        "rationale": "bf9872b replays cleanly, but its initialize test compares the whole `_meta` of a client-neutral index client and fails on v2.13.0 with upstream's `_meta.sessionRead`; the adaptation 91c6f77 adds that key. Upstream's `_session/read` maps an archived thread through `storedSessionError(..., sessionIndex.enabled)` like session/load, so a client that negotiated the index, AIR or client-neutral, gets -32600 with `data.reason: archived` and a plain client -32002; a new test in session-index.test.ts pins it (the neutral case fails with the patch's sources reverted). #811 keeps writing titles through `sessionIndex.titleWriter`, so neutral rows and list subscriptions follow the same titles as AIR. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "91c6f77 conflicted with #855's initializeClient and with the Air transcript text added to SessionIndexService. The adaptation 0af7008 configures the index in initializeClient with `{neutral: version === 1}`, so the client-neutral opt-in stays an ACP v1 extension and is read again on a renegotiation; transcript text stays part of the AIR session index only; #868's deleteThread wording is kept. A new test initializes one agent at v1, v2 and v1 again: without the flag it and the existing ACP v1 test fail, with `neutral: false` for every version 14 tests fail. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/session-index.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
@@ -173,10 +172,10 @@
     {
       "name": "neutral-codex-hook-review",
       "originalCommit": "4d4340534856c343cb68a295a9d48177cf079ee7",
-      "commit": "23658664d761aa79ee379540c968deaf0c52944e",
-      "appliedCommit": "23658664d761aa79ee379540c968deaf0c52944e",
+      "commit": "46988292130674aac4134da2fb0caa2caebf7abf",
+      "appliedCommit": "46988292130674aac4134da2fb0caa2caebf7abf",
       "disposition": "active",
-      "patchId": "eace90a21521aa465c3e2e062e3f5dc761fd8918",
+      "patchId": "61b61f4846570870a7db0860ddcd03dbd2587736",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
@@ -184,13 +183,14 @@
         "src/CodexAcpServer.ts",
         "src/CodexAppServerClient.ts",
         "src/__tests__/CodexACPAgent/initialize.test.ts",
-        "src/__tests__/scenarios/client-profiles.test.ts"
+        "src/__tests__/app-server-recovery/recovery.test.ts",
+        "src/index.ts"
       ],
       "resolution": {
         "action": "adapt",
-        "commit": "46988292130674aac4134da2fb0caa2caebf7abf",
+        "commit": "f6bfbeef72fb7a9d41a263b67326692dcbf692ee",
         "automatic": false,
-        "rationale": "2365866 conflicted on context only: upstream wraps resumeSession in trackExistingSessionOpen, drops ObservedSubagentConfiguration from the import block where the patch moves listCodexHooks/trustCodexHooks behind CodexHookReview, and clears its `_session/read` checkpoints after an app-server restart where the patch binds the hook review. The adaptation 4698829 keeps the hook review gate outermost with upstream's body inside resumeSessionReviewed (the shape of loadSession), and both restart lines; its sorted added and removed lines equal 2365866. `_session/read` resumes no thread, starts no turn and runs no Codex hook, so it is not gated, like session/list. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "4698829 conflicted with #855's initializeClient and with #828's sessionless readiness in listHooks and trustHooks. The adaptation f6bfbee configures the review in initializeClient for version 1 only (a v2 connection, also after a renegotiation, has none, as before), keeps the process-bound hookReview list/trust with upstream's readyForSessionlessRequest and upstream's new quotaStatus and listKnownModels, and keeps both sides' recovery tests. #829 makes setProvider await the model catalog file before it applies the routing, so the patch's provider-during-validation test now resolves the validation once the update is applied. Red proofs: no setProvider invalidation, review configured for v2, and the v2.13 readiness each fail a test. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/initialize.test.ts",
           "src/__tests__/app-server-recovery/recovery.test.ts",
@@ -210,12 +210,13 @@
         "src/AcpExtensions.ts",
         "src/CodexAcpClient.ts",
         "src/CodexAcpServer.ts",
-        "src/CodexAppServerClient.ts"
+        "src/CodexAppServerClient.ts",
+        "src/__tests__/app-server-recovery/recovery.test.ts"
       ],
       "resolution": {
         "action": "retain",
         "automatic": false,
-        "rationale": "Overlap through src/AcpExtensions.ts, src/CodexAcpClient.ts, src/CodexAcpServer.ts and src/CodexAppServerClient.ts. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream's additions there (the `_session/read` method name, read-only history and item-page reads, subagent protocol plumbing) do not touch hook execution, the goal-turn and provider fences or the hook trust extension; `_session/read` starts no turn. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, src/CodexAcpClient.ts, src/CodexAppServerClient.ts, src/AcpExtensions.ts and the recovery test. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. Upstream's CodexAppServerClient and AcpExtensions changes (model listing, quota reads, request cancellation) do not touch the hook execution gate, the goal-turn fence or the provider fence; the recovery tests of both sides pass on the candidate. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/app-server-recovery/recovery.test.ts"
         ]
@@ -236,11 +237,12 @@
         "src/CodexAcpServer.ts",
         "src/CodexAsyncQuestions.ts",
         "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/agent-message-events.test.ts",
         "src/__tests__/CodexACPAgent/async-questions.test.ts",
+        "src/__tests__/CodexACPAgent/data/async-questions-v1-answered.json",
+        "src/__tests__/CodexACPAgent/data/async-questions-v2-answered.json",
         "src/__tests__/CodexACPAgent/data/v2-resume-replay-async-question-answers.json",
-        "src/__tests__/CodexACPAgent/tool-calls-and-messages-v2.test.ts",
-        "src/__tests__/CodexACPAgent/v2-resume-replay.test.ts",
-        "src/__tests__/CodexAsyncQuestions.test.ts"
+        "src/__tests__/CodexACPAgent/v2-resume-replay.test.ts"
       ],
       "resolution": {
         "action": "drop",
@@ -258,10 +260,10 @@
     {
       "name": "neutral-fork-point",
       "originalCommit": "fc9a61e080134d623df7e67e8fd8eb8729da875a",
-      "commit": "5f2b5947de8a9c98beb801938908633e1016f580",
-      "appliedCommit": "5f2b5947de8a9c98beb801938908633e1016f580",
+      "commit": "bf806a255a3b303abb09cd198d09120eff706036",
+      "appliedCommit": "bf806a255a3b303abb09cd198d09120eff706036",
       "disposition": "active",
-      "patchId": "a6488a842e7d80bbb684d9dba0641a4e8673e3d6",
+      "patchId": "d68ac2181f4296b612ff9f7b308c995fc4e25008",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
@@ -269,18 +271,18 @@
         "src/SessionFork.ts",
         "src/SessionMetadata.ts",
         "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts"
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
       ],
       "resolution": {
         "action": "adapt",
-        "commit": "bf806a255a3b303abb09cd198d09120eff706036",
+        "commit": "e950fd1e5afff3d5523d18cf048fdf40b696f767",
         "automatic": false,
-        "rationale": "5f2b594 conflicted only in SessionMetadata, where upstream adds `rolloutPath` on the line where the patch adds `forkPoint`; the adaptation bf806a2 keeps both and its sorted added and removed lines equal 5f2b594. forkSession also records the rollout path and #811 treats a saved Codex name of the fork as an explicit title; the cursor rule, the matcher, the response `_meta.forkPoint` and the refusal of a cursor with a fork point are unchanged. `_session/read` does not fork. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "bf806a2 conflicted with #855's initializeClient and #856's fork dependency `resolveForkTurn`. The adaptation e950fd1 reads the opt-in in initializeClient for both versions (as both paths did), takes upstream's `resolveForkTurn` (so an end cursor `after:<turn>` works for an opted-in client too) and still refuses a cursor together with a fork point. Upstream moved CodexFileCitations.ts and (#858) renders agent text through renderAgentMessageText, which also drops a trailing heartbeat block; the neutral fingerprint is the digest of the text as the client received it, so the matcher and docs/air-extensions.md now use that rendering. A new heartbeat fingerprint test fails with the v2.13 rendering. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
           "src/__tests__/CodexACPAgent/session-fork.test.ts",
-          "src/__tests__/CodexACPAgent/session-fork-cursor.test.ts",
           "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
         ]
       }
@@ -296,12 +298,17 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts"
+        "src/__tests__/CodexACPAgent/file-change-events.test.ts",
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/load-session.test.ts",
+        "src/tool-calls/reporters/FileChangeReporter.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": "adapt",
+        "commit": "c8a27cd342e1c370a7f0ef0f9f4c650a9e9b4202",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts, docs/air-extensions.md and the initialize tests. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream does not touch file change events, GitPatch or their records; history replay now takes a HistoryReplayState whose clientCapabilities feed the same renderer, so `_session/read` replays file changes in the client's negotiated diff format like session/load. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "af7bb26 conflicted only on context: #868's fileChangeLocations helper next to the patch's PatchWrapper type, and upstream's rename of the oversized-diff test the patch runs for every patch form. The adaptation c8a27cd keeps both and runs upstream's renamed test, with its new `locations` assertion, for every form. The neutral `_meta.diffPatch` content is unchanged. With the patch's sources reverted, 10 of its ledger tests fail. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/file-change-events.test.ts",
           "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
@@ -323,13 +330,19 @@
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
         "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
         "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/session-notices.test.ts",
+        "src/__tests__/CodexACPAgent/structured-failures-v2.test.ts",
+        "src/__tests__/CodexACPAgent/typed-session-failure-wire.test.ts",
         "src/__tests__/acp-test-utils.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": "adapt",
+        "commit": "7df8a865e460ce0d64027f0e489345602f668407",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts, src/CodexEventHandler.ts, docs/air-extensions.md and the test utilities. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream's CodexEventHandler changes (citations resolved against a child's working directory, review exit text no longer emitted live) do not touch failure and notice reports, SessionFailureIds or the neutral failure format. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "671ad1b conflicted with #865, which appends an optional accountQuota to the CodexEventHandler constructor at the position where the patch appends the neutral failure ledger. The adaptation 7df8a86 keeps upstream's position and appends the ledger after it; the prompt handlers pass both, the session-scoped subscription and the test helper pass `undefined` first as upstream does. With #865 an exhausted quota fails an ACP v1 prompt with -32003, the record in `data._meta`, for AIR and the neutral form alike; the patch's quota_exhausted case follows. A new wire test checks the quota data and each form's record; red without the quota, without the ledger, or with the v2.13 expectation. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
           "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
@@ -344,22 +357,22 @@
     {
       "name": "neutral-agent-file-change-report",
       "originalCommit": "a68042507683ef2eb4a6d15eff864300e77d897f",
-      "commit": "f86c114e4450ea20486b805e02171f65affe7cd0",
-      "appliedCommit": "f86c114e4450ea20486b805e02171f65affe7cd0",
+      "commit": "346e7dc0cabe0285d9c0d425cd1109620619b6cc",
+      "appliedCommit": "346e7dc0cabe0285d9c0d425cd1109620619b6cc",
       "disposition": "active",
-      "patchId": "67cec4221998844cfaa7a68cc3daf58872c1c4f6",
+      "patchId": "e05ef9c6e743320f7638fcadb0707c3ae2f0b8e6",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
         "src/__tests__/CodexACPAgent/agent-file-change-report.test.ts",
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
         "src/__tests__/CodexACPAgent/initialize.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "346e7dc0cabe0285d9c0d425cd1109620619b6cc",
+        "action": "retain",
         "automatic": false,
-        "rationale": "f86c114 replays cleanly, but it adds `import {CodexEventHandler}` to agent-file-change-report.test.ts and upstream adds the same import there for its late-cancellation test (#811 moved title generation off the turn end, so the test stops the turn through a completeSuccessfulTurn spy). The duplicate fails typecheck (TS2300) and the file does not transform under vitest. The adaptation 346e7dc keeps upstream's import and drops the patch's copy; every other line equals f86c114. Upstream does not touch the report, its negotiation or the session metadata writers. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, docs/air-extensions.md and the initialize and report tests. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. #868 adds edited paths to the standard tool call `locations` and deletes stored v2 sessions; neither touches the agent file-change report, its negotiation or the session metadata writers. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/AgentFileChangeReport.test.ts",
           "src/__tests__/CodexACPAgent/agent-file-change-report.test.ts",
@@ -372,24 +385,23 @@
     {
       "name": "neutral-permission-presentation",
       "originalCommit": "295ebe128a39c2c54be3619106799693f22dd0e5",
-      "commit": "aae160b32e2fd230bf5c2c10e1eb5508e471d53b",
-      "appliedCommit": "aae160b32e2fd230bf5c2c10e1eb5508e471d53b",
+      "commit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be",
+      "appliedCommit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be",
       "disposition": "active",
-      "patchId": "707b0b128de1b402ed9c3eb3cb33c0b3bd9b31a3",
+      "patchId": "26956ba943399663c295a49f84da996d168417a5",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
         "src/CodexAsyncQuestions.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts",
-        "src/permissions/mcp.ts",
-        "src/permissions/metadata.ts"
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
       ],
       "resolution": {
         "action": "adapt",
-        "commit": "24364df72c92f29aae030d9fe1c7d73dc15fc9be",
+        "commit": "bd674c9a966d78b7ad2732c246d247aa7c1403b2",
         "automatic": false,
-        "rationale": "aae160b conflicted in the import block of src/permissions/mcp.ts, which #758 rewrites to give every MCP permission request a presentation through requestPermissionMeta (\"Run MCP tool?\", \"Respond to MCP server?\", \"Open MCP server URL?\"). The adaptation 24364df keeps upstream's imports and adds the patch's ClientCapabilities type import. Because the patch's requestPermissionMeta writes the neutral record next to the AIR one, a client that opted into `_meta.permissionPresentation` now gets it on MCP permission requests exactly as AIR gets `_meta.jetbrains.air.permission`, while a plain ACP v1 client keeps upstream's shape; that matches the documented contract (same records as AIR). A new test in approval-events.test.ts pins AIR, the neutral opt-in and a plain client (the neutral case fails with the patch's sources reverted). Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "24364df conflicted only on context in CodexAsyncQuestions.ts, where #873 titles an async question form with the question text and moves the \"Codex keeps working\" sentence into the schema description. The adaptation bd674c9 keeps upstream's form and passes the patch's neutralCustomAnswer, so an opted-in client keeps the note marker with upstream's new title. A new elicitation-events test fails without the flag (neutral case) and with the v2.13 title (both cases). Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/approval-events.test.ts",
           "src/__tests__/CodexACPAgent/elicitation-events.test.ts",
@@ -409,13 +421,14 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
         "src/__tests__/CodexACPAgent/initialize.test.ts",
-        "src/permissions/metadata.ts"
+        "src/__tests__/CodexACPAgent/session-config-options.test.ts"
       ],
       "resolution": {
         "action": "retain",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts, src/permissions/metadata.ts, docs/air-extensions.md and the initialize tests. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream adds only the MCP permission titles to permissions/metadata.ts and does not touch createSessionConfigOptionsResponse, ModelConfigOption or the recommendation choice; `_session/read` sends no config options. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, docs/air-extensions.md and the initialize and config option tests. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. Ultrafast mode (#861) adds a config option through FastModeConfig and upstream's existing option builder; upstream does not touch ModelConfigOption, permissions/metadata.ts or the recommendation choice, so the neutral record is written exactly where AIR's is. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
@@ -434,14 +447,15 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
+        "src/CodexCommands.ts",
         "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-        "src/__tests__/CodexACPAgent/initialize.test.ts",
-        "src/permissions/metadata.ts"
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
       ],
       "resolution": {
         "action": "retain",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts, src/permissions/metadata.ts, docs/air-extensions.md and the initialize tests. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream does not touch CodexCommands, the built-in command list or the command presentation records. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, src/CodexCommands.ts, docs/air-extensions.md and the initialize tests. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. #855 makes local slash commands honour session/cancel and reads rate limits through a callback; it does not touch the command list or its presentation records. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
           "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
@@ -452,22 +466,22 @@
     {
       "name": "neutral-prompt-suggestions",
       "originalCommit": "62ee6fec6365323b79a1ba1212246864491d7d1d",
-      "commit": "62ee6fec6365323b79a1ba1212246864491d7d1d",
-      "appliedCommit": null,
+      "commit": "dda97fd8827eacf14f3b1427cb96b855a621bf66",
+      "appliedCommit": "dda97fd8827eacf14f3b1427cb96b855a621bf66",
       "disposition": "active",
-      "patchId": "6a971273078a53bd501e3d25524c202f3fcce45a",
+      "patchId": "a5ec7d0016ac01105fdb9c69d6e4c673939c5257",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
         "src/__tests__/CodexACPAgent/initialize.test.ts",
         "src/__tests__/CodexACPAgent/v2-prompt-harness.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "dda97fd8827eacf14f3b1427cb96b855a621bf66",
+        "action": "retain",
         "automatic": false,
-        "rationale": "62ee6fe conflicted with #811, which removes the turn-end title code (onTurnCompleted and the prompt fallback title) around the prediction gate the patch extends. The adaptation dda97fd keeps upstream's removal and comment and the patch's gate: a neutral client gets a prediction only for a prompt whose `_meta` names a request id, AIR one per completed turn, none in plan mode. Keeping the patch's side would call the removed TitleGenerator.onTurnCompleted (TS2339) and start a second title generation. The sorted added and removed lines equal 62ee6fe; `_session/read` predicts nothing. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts, docs/air-extensions.md, the initialize tests and the v2 prompt harness. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. Upstream does not touch PromptSuggestionGenerator or the prediction gate; the harness additions (quota and model listing responses) are additive. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
           "src/__tests__/CodexACPAgent/initialize.test.ts",
@@ -486,12 +500,15 @@
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
-        "src/CodexAcpServer.ts"
+        "docs/session-cursors.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/session-rewind.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": "adapt",
+        "commit": "357095cfc796654603a7c4d9f033272959f6844d",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts and docs/air-extensions.md. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream's cursorForClient now takes any state with `rewindable` and `_session/read` replays with `rewindable: false`, so a read never offers `rewind` on its cursors (a rewind needs an open session); supportsSessionRewind, the neutral opt-in and `_session/rewind` itself are unchanged. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "ebb1cce conflicted on the capability sentence of docs/session-cursors.md, which #856 rewrites for the end cursor. The adaptation 357095c names both rules: `rewind` only on cursors before a turn, for AIR and the client-neutral form, none on an end cursor or on ACP v2. The code merges cleanly (the end cursor bypasses cursorForClient). A new test expects `rewind` on the cursor before the second turn and on no end cursor for both forms; routing the end cursor through cursorForClient fails it, and the patch's sources reverted fail the neutral case. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/session-rewind.test.ts"
         ]
@@ -506,13 +523,12 @@
       "patchId": "2622fb58ec30b9b94258def33bfe536638c9e34d",
       "classification": "overlap",
       "overlappingFiles": [
-        "src/CodexAcpServer.ts",
-        "src/permissions/metadata.ts"
+        "src/CodexAcpServer.ts"
       ],
       "resolution": {
         "action": "retain",
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts and src/permissions/metadata.ts. Upstream v2.12.1..v2.13.0 is #811 (session titles published during the first turn: generation starts when Codex records the prompt and the generator publishes the fallback title), #806 (async question dismissals sent to Codex, never starting a turn), the read-only `_session/read` history replay series advertised as `_meta.sessionRead` in every initialize response (1954c60..5ed62bd), #818 (deduplicated review output), #758 (MCP permission prompt metadata through requestPermissionMeta), #824/#825 (messages between Codex subagents and their parents, subagent replay, `subscribeToSessionEvents` taking the SubagentProtocol, MCP tool call titles `<server>: <tool>`), #802 (MCP-over-ACP request naming) and #826 (cross-spawn bump). Upstream does not touch ModelConfigOption or the model option records; child configuration options in a history replay use the replay's models, which `_session/read` does not have, so a read sends no child configuration for any client. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
+        "rationale": "Overlap through src/CodexAcpServer.ts. Upstream v2.13.0..v2.14.0 is ACP SDK 2.13.2 with protocol renegotiation (#855: one initializeClient for v1 and v2, run again when the client retries at another version), SDK 2.14 (#864), the end-of-session cursor (#856), the connection-wide account quota (#865: agentCapabilities.quota, quota/status, -32003 with quota data), known Codex models and gateway model listings (#828/#829, readyForSessionlessRequest, a model catalog file before providers/set applies), Ultrafast mode (#861), async question titles (#873), deleting stored v2 sessions and edited paths in tool call locations (#868), restored foreground state (#871), managed approval requirements (#848), login replacement (#869), project trust (#870), v2 background work (#872), the heartbeat block hidden from agent text (#858), _session/read performance (#833-#835), transcript text for Air search and Codex 0.173-0.176. Upstream's gateway model listing (#829) and Ultrafast mode (#861) do not touch ModelConfigOption or the model option records; the effort levels a neutral client gets are built as before. The original commit replays cleanly. Typecheck, npm test and build pass at the replay point and on the full exact candidate; the gates pass on the integration.",
         "tests": [
           "src/__tests__/CodexACPAgent/model-reasoning-efforts.test.ts"
         ]
@@ -520,5 +536,40 @@
     }
   ],
   "preservedCommits": [],
+  "downstreamCommits": [
+    {
+      "commit": "4232283925521b3f5428491e89417b9972c464dd",
+      "subject": "chore: retain downstream workflows for review (adapted to v2.12.1)",
+      "patchId": "2a56507b590b1a51753416de4c79b391c77790a2",
+      "equivalentCommits": [
+        "02d8137e7b68ed72f9c7ee53901b5ba6e8fa761d"
+      ],
+      "resolution": {
+        "action": "adapt",
+        "commit": "9aacf9a0dece10d188f64345f67d80a7db82c9aa",
+        "automatic": false,
+        "rationale": "4232283 is the v2.12.1 adaptation of the workflow-retention commit 10feeb0 that alas carries and the sync replays at 10feeb0's place as a non-ledger fork commit. Its only hunk pins amannn/action-semantic-pull-request in conventional-prs.yml to 48f2562 (v6.1.1) over c5e23b7 (v6.1.3); upstream v2.14.0 (#827) changes that line to 66e7292 (v6.1.4), so the pick conflicted. The adaptation 9aacf9a (stacked on the exact candidate at its replay point) keeps 4232283's result: the same single path and the same added line, only the replaced line is upstream's v6.1.4 pin. The candidate's .github/workflows tree is restored to alas's, and the integration's .github equals alas. Its later copy 02d8137e is skipped as the same patch.",
+        "tests": [
+          "scripts/sync-review.test.mjs",
+          "scripts/sync-reviewed-exceptions.test.mjs",
+          "scripts/sync-downstream-transitions.test.mjs"
+        ]
+      }
+    }
+  ],
+  "upstreamWorkflowChanges": [
+    {
+      "path": ".github/workflows/conventional-prs.yml",
+      "resolution": {
+        "action": "retain-downstream",
+        "automatic": false,
+        "rationale": "Upstream v2.14.0 (#827, Dependabot) only bumps the pinned amannn/action-semantic-pull-request in conventional-prs.yml from c5e23b7 (v6.1.3) to 66e7292 (v6.1.4). alas pins 2252a14 (v6.1.2), and the publication verifier requires the candidate's .github/workflows tree to equal the previous alas tree, so the candidate keeps alas's workflow unchanged. The workflow only validates pull request titles and changes no step, input or permission; the pin bump can be mirrored in a separate level-3 automation/* PR after this sync.",
+        "tests": [
+          "scripts/sync-review.test.mjs",
+          "scripts/sync-reviewed-exceptions.test.mjs"
+        ]
+      }
+    }
+  ],
   "resolved": true
 }
