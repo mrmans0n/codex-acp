@@ -5,6 +5,8 @@ import { createCodexMockTestFixture, createTestSessionState, type CodexMockTestF
 import type { SessionState } from '../../CodexAcpServer';
 import { AgentMode } from "../../AgentMode";
 import { McpApprovalOptionId } from "../../permissions/option-ids";
+import { buildUserInputSchema } from "../../CodexElicitationHandler";
+import { AsyncQuestionClient, AsyncQuestionElicitations } from "../../CodexAsyncQuestions";
 import type { ServerNotification } from "../../app-server";
 
 describe('Elicitation Events', () => {
@@ -856,6 +858,51 @@ describe('Elicitation Events', () => {
     });
 
     describe('Codex request_user_input', () => {
+        it('links a note to its question through the neutral marker, for a blocking and an async form alike', () => {
+            const questions = [
+                {id: 'scope', header: 'Scope', question: 'Which?', isOther: true, isSecret: false, options: [{label: 'A', description: ''}, {label: 'A', description: ''}]},
+                {id: 'scope_note', header: 'Note', question: 'And?', isOther: true, isSecret: false, options: [{label: 'B', description: ''}]},
+            ] as ToolRequestUserInputParams['questions'];
+            for (const answersRequired of [true, false]) {
+                const schema = buildUserInputSchema(questions, {}, answersRequired, true);
+                const notes = Object.entries(schema.properties ?? {}).filter(([, property]) => {
+                    return (property._meta as {codex?: {role?: string}} | undefined)?.codex?.role === 'user_note';
+                });
+                expect(notes.map(([, property]) => (property._meta as Record<string, unknown>)['questionCustomAnswer'])).toEqual([
+                    {version: 1, questionId: 'scope'},
+                    {version: 1, questionId: 'scope_note'},
+                ]);
+                expect(schema.properties?.['scope']?._meta).not.toHaveProperty('questionCustomAnswer');
+                expect(JSON.stringify(schema.properties?.['scope'])).toContain('None of the above');
+            }
+            const plain = buildUserInputSchema(questions, {}, true);
+            expect(JSON.stringify(plain)).not.toContain('questionCustomAnswer');
+        });
+
+        it.each([true, false])('titles an async question form with its question and marks its note for a neutral opt-in (%s)', (neutral) => {
+            const connection = {request: vi.fn(() => new Promise(() => {})), notify: vi.fn().mockResolvedValue(undefined)};
+            const steering = {executeOrQueueSteeringRequest: vi.fn().mockResolvedValue({outcome: "injected"})};
+            const capabilities = {elicitation: {form: {}}};
+            const client = new AsyncQuestionClient("thread-1", connection as never, capabilities, steering as never);
+            const questions = new AsyncQuestionElicitations("thread-1", capabilities, client, neutral);
+            questions.handleNotification({method: "item/completed", params: {
+                threadId: "thread-1", turnId: "turn-1", completedAtMs: 0,
+                item: {type: "agentMessage", id: "question", text: "Which environment?", phase: "final_answer",
+                    moderation: null, memoryCitation: null, delivery: "async",
+                    questions: [{title: "Which environment?", options: ["Staging", "Production"]}]},
+            }} as never);
+
+            const request = (connection.request.mock.calls[0] as unknown[])[1] as acp.CreateElicitationRequest & {
+                requestedSchema: {description?: string, properties: Record<string, {_meta?: Record<string, unknown>}>},
+            };
+            expect(request.message).toBe("Which environment?");
+            expect(request.requestedSchema.description).toBe("Codex keeps working while you answer. Your answer continues the conversation.");
+            const markers = Object.values(request.requestedSchema.properties)
+                .map(property => property._meta?.["questionCustomAnswer"]).filter(marker => marker !== undefined);
+            expect(markers).toEqual(neutral ? [{version: 1, questionId: "question_0"}] : []);
+            questions.dispose();
+        });
+
         it('should use ACP form elicitation for request_user_input when supported', async () => {
             const { promptPromise, completeTurn } = await setupSessionWithPendingPromptAndCapabilities({
                 elicitation: { form: {} },
