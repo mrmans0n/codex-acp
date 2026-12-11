@@ -24,6 +24,7 @@ function createTurn(id: string, status: Turn["status"]): Turn {
     return {
         id,
         items: [],
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: "notLoaded",
         status,

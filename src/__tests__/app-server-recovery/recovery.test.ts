@@ -206,6 +206,69 @@ describe("app-server recovery", () => {
         expect(requestsOf(fixture.current(), "hooks/list")).toHaveLength(2);
     });
 
+    it("starts the app-server again to list the known models, and fails with 1001 when it dies during model/list", async () => {
+        const fixture = createRecoveryFixture();
+        await initialize(fixture);
+
+        await fixture.kill();
+        await expect(fixture.agent.listKnownModels({candidateModels: ["openai/gpt-test"]})).resolves.toEqual({
+            knownModels: [{id: "gpt-test", name: "GPT Test"}],
+            knownCandidates: [{id: "openai/gpt-test", knownId: "gpt-test"}],
+        });
+        expect(fixture.servers).toHaveLength(2);
+
+        fixture.answers.set("model/list", (_params, server) => {
+            setImmediate(() => server.child.die(null, "SIGKILL"));
+            return undefined;
+        });
+        await expect(fixture.agent.listKnownModels({})).rejects.toMatchObject({code: 1001, message: expect.stringContaining("SIGKILL")});
+    });
+
+    it("lists the known models only after the provider update in flight", async () => {
+        const fixture = createRecoveryFixture();
+        const sessionId = await openSession(fixture);
+        fixture.answers.set("thread/resume", () => undefined);
+        const update = fixture.agent.setProvider({providerId: "openai", apiType: "openai", baseUrl: "https://gateway.example/v1"});
+        await vi.waitFor(() => expect(fixture.servers.length === 2 && fixture.current().rpc.hasPending("thread/resume")).toBe(true));
+
+        let listed = false;
+        const known = fixture.agent.listKnownModels({}).then(response => {
+            listed = true;
+            return response;
+        });
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(listed).toBe(false);
+
+        fixture.current().rpc.resolve("thread/resume", resumed(sessionId));
+        await update;
+        await expect(known).resolves.toEqual({knownModels: [{id: "gpt-test", name: "GPT Test"}], knownCandidates: []});
+        expect(fixture.servers).toHaveLength(2);
+    });
+
+    it("lists the known models and the hooks after a provider update that failed to resume a session", async () => {
+        const fixture = createRecoveryFixture();
+        await openSession(fixture);
+        fixture.answers.set("hooks/list", () => ({data: [{cwd: "/work", hooks: [], warnings: [], errors: []}]}));
+        fixture.answers.set("thread/resume", () => undefined);
+        const update = fixture.agent.setProvider({providerId: "openai", apiType: "openai", baseUrl: "https://gateway.example/v1"});
+        const failed = expect(update).rejects.toThrow("Failed to resume");
+        await vi.waitFor(() => expect(fixture.servers.length === 2 && fixture.current().rpc.hasPending("thread/resume")).toBe(true));
+
+        const reads = Promise.all([
+            fixture.agent.listKnownModels({}),
+            fixture.agent.listHooks("/work"),
+            fixture.agent.trustHooks("/work", []),
+        ]);
+        fixture.current().rpc.reject("thread/resume", new Error("resume failed"));
+        await failed;
+        await expect(reads).resolves.toEqual([
+            {knownModels: [{id: "gpt-test", name: "GPT Test"}], knownCandidates: []},
+            {cwd: "/work", hooks: [], warnings: [], errors: []},
+            {trusted: true},
+        ]);
+        expect(fixture.servers).toHaveLength(2);
+    });
+
     async function reviewHooks(fixture: RecoveryFixture) {
         return (await fixture.agent.listHooks("/work") as {reviewToken: string}).reviewToken;
     }
@@ -276,6 +339,23 @@ describe("app-server recovery", () => {
         expect(fixture.servers).toHaveLength(2);
         expect(requestsOf(fixture.current(), "thread/resume")).toEqual([]);
         await expect(fixture.agent.prompt({sessionId, prompt: [], _meta: reviewedMeta(token)})).rejects.toMatchObject({code: -32044});
+    });
+
+    it("keeps the hook review an ACP v1 extension when the client initializes again at another version", async () => {
+        const fixture = createRecoveryFixture();
+        await initializeHookReview(fixture);
+        await expect(fixture.agent.newSession({cwd: "/work", mcpServers: []})).rejects.toMatchObject({code: -32044});
+
+        const v2 = await fixture.agent.initializeV2({
+            protocolVersion: 2, info: {name: "test-client", version: "1.0"}, capabilities: {_meta: {codexHooks: {version: 1}}},
+        });
+        expect(v2._meta?.["codexHooks"]).toBeUndefined();
+        await fixture.agent.newSession({cwd: "/work", mcpServers: []});
+        expect(requestsOf(fixture.current(), "thread/start")).toHaveLength(1);
+
+        await initialize(fixture, false, {_meta: {codexHooks: {version: 1}}});
+        await expect(fixture.agent.newSession({cwd: "/work", mcpServers: []})).rejects.toMatchObject({code: -32044});
+        expect(requestsOf(fixture.current(), "thread/start")).toHaveLength(1);
     });
 
     // Upstream v2.6.0 restarts the app-server for a new provider routing even before a session is open, which
@@ -393,6 +473,9 @@ describe("app-server recovery", () => {
         prompt.catch(() => {});
         await vi.waitFor(() => expect(previous.rpc.hasPending("hooks/list")).toBe(true));
         const update = fixture.agent.setProvider({providerId: "openai", apiType: "openai", baseUrl: "https://example.com/v1", headers: {}});
+        // The provider change counts once it is applied; since v2.14.0 it first writes the model catalog file.
+        const internal = fixture.agent as unknown as {providerUpdate: Promise<void> | null};
+        await vi.waitFor(() => expect(internal.providerUpdate).not.toBeNull());
         previous.rpc.resolve("hooks/list", {data: [{cwd: "/work", hooks: [], warnings: [], errors: []}]});
         await expect(prompt).rejects.toMatchObject({code: -32044});
         await update;

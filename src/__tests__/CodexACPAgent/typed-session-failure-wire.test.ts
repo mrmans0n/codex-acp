@@ -1,11 +1,13 @@
 import {describe, expect, it, vi} from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
+import {ResponseError} from "vscode-jsonrpc";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
 import {CodexAcpClient} from "../../CodexAcpClient";
 import {CodexAcpServer} from "../../CodexAcpServer";
 import {createTestSessionState} from "../acp-test-utils";
 import type {HookOutputEntry, HookRunStatus} from "../../app-server/v2";
 import {createMockConnections} from "./test-utils";
+import {connectSession, createTurn as harnessTurn, sessionId as harnessSessionId, turnId as harnessTurnId, turnStarted} from "./v2-prompt-harness";
 
 const noticeCapabilities: acp.ClientCapabilities = {
     session: {notices: {}},
@@ -121,6 +123,50 @@ describe("typed session failures over ACP transport", () => {
         expect(JSON.stringify(response)).not.toContain("raw transport rejection");
         expect((response._meta as {jetbrains: {air: {sessionFailure: object}}}).jetbrains.air.sessionFailure)
             .not.toHaveProperty("kind");
+        expect(fixture.updates).toEqual([]);
+    });
+
+    const rejectedSettings = "invalid thread settings override: invalid value for `approvals_reviewer`: "
+        + "`AutoReview` is not in the allowed set [User] (set by enterprise-managed requirements)";
+    it.each([
+        {failure: "an app-server rejection", error: new ResponseError(-32600, rejectedSettings), title: rejectedSettings},
+        {failure: "an unexpected adapter error", error: new Error("raw adapter error"), title: "Codex encountered an internal error."},
+    ])("titles the prompt failure of $failure with its readable message", async ({error, title}) => {
+        const fixture = createWireFixture();
+        await fixture.initialize();
+        const sessionState = createTestSessionState({sessionId: "wire-turn-start-failure", account: {type: "apiKey"}});
+        vi.spyOn(fixture.server, "getSessionState").mockReturnValue(sessionState);
+        vi.spyOn(fixture.appServer, "turnStart").mockRejectedValue(error);
+
+        const response = await fixture.client.request(acp.methods.agent.session.prompt, {
+            sessionId: sessionState.sessionId,
+            prompt: [{type: "text", text: "trigger turn/start failure"}],
+        });
+
+        expect(response).toMatchObject({
+            stopReason: "end_turn",
+            _meta: {
+                jetbrains: {
+                    air: {
+                        sessionFailure: {category: "service", severity: "error", title, actions: ["retry", "new_session"]},
+                    },
+                },
+            },
+        });
+        expect(JSON.stringify(response)).not.toContain("raw adapter error");
+    });
+
+    it("rejects the prompt with an ACP request error instead of a record", async () => {
+        const fixture = createWireFixture();
+        await fixture.initialize();
+        const sessionState = createTestSessionState({sessionId: "wire-request-error", account: {type: "apiKey"}});
+        vi.spyOn(fixture.server, "getSessionState").mockReturnValue(sessionState);
+        vi.spyOn(fixture.appServer, "turnStart").mockRejectedValue(acp.RequestError.invalidParams(undefined, "bad prompt"));
+
+        await expect(fixture.client.request(acp.methods.agent.session.prompt, {
+            sessionId: sessionState.sessionId,
+            prompt: [{type: "text", text: "trigger request error"}],
+        })).rejects.toMatchObject({code: -32602});
         expect(fixture.updates).toEqual([]);
     });
 
@@ -690,6 +736,31 @@ describe("client-neutral session failures over ACP transport", () => {
         expect(second!.id).not.toBe(first!.id);
         expect(second!.revision).toBe(1);
     });
+
+    it.each(FAILURE_FORMS)("rejects a quota-exceeded prompt with the account quota and the $form failure record", async ({form, capabilities}) => {
+        const h = await connectSession(1, {v1ClientCapabilities: capabilities});
+        try {
+            h.emit({method: "account/rateLimits/updated", params: {rateLimits: {
+                limitId: "codex", limitName: "Plan", normalModelSlug: null, credits: null, individualLimit: null,
+                spendControlReached: null, planType: null, rateLimitReachedType: "rate_limit_reached", secondary: null,
+                primary: {usedPercent: 100, windowDurationMins: 300, resetsAt: 300},
+            }}});
+            const rejected = h.sendPrompt([{type: "text", text: "Hello"}]).then(() => null, (error: unknown) => error);
+            await vi.waitFor(() => expect(h.turnStartParams).toHaveLength(1));
+            h.emit(turnStarted());
+            h.emit({method: "turn/completed", params: {threadId: harnessSessionId, turn: {...harnessTurn("failed", harnessTurnId), error: {
+                message: "Allowance exhausted", codexErrorInfo: "usageLimitExceeded", additionalDetails: null, misalignment: null,
+            }}}});
+
+            const error = await rejected as {code: number; data: {poolId?: string; _meta?: Record<string, any>}};
+            expect(error).toMatchObject({code: -32003, data: {poolId: "codex"}});
+            const record = form === "air" ? error.data._meta?.["jetbrains"]?.air?.sessionFailure : error.data._meta?.["sessionFailure"];
+            expect(record).toMatchObject({category: "limit", revision: 1});
+            await h.promptRunFinished();
+        } finally {
+            h.connection.close();
+        }
+    });
 });
 
 describe("standard session notices over ACP transport", () => {
@@ -992,6 +1063,7 @@ function createTurn(status: "inProgress" | "completed") {
     return {
         id: "turn-id",
         items: [],
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: "notLoaded" as const,
         status,

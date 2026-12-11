@@ -6,6 +6,7 @@ import type { SessionState } from '../../CodexAcpServer';
 import { AgentMode } from "../../AgentMode";
 import { McpApprovalOptionId } from "../../permissions/option-ids";
 import { buildUserInputSchema } from "../../CodexElicitationHandler";
+import { AsyncQuestionClient, AsyncQuestionElicitations } from "../../CodexAsyncQuestions";
 import type { ServerNotification } from "../../app-server";
 
 describe('Elicitation Events', () => {
@@ -876,6 +877,30 @@ describe('Elicitation Events', () => {
             }
             const plain = buildUserInputSchema(questions, {}, true);
             expect(JSON.stringify(plain)).not.toContain('questionCustomAnswer');
+        });
+
+        it.each([true, false])('titles an async question form with its question and marks its note for a neutral opt-in (%s)', (neutral) => {
+            const connection = {request: vi.fn(() => new Promise(() => {})), notify: vi.fn().mockResolvedValue(undefined)};
+            const steering = {executeOrQueueSteeringRequest: vi.fn().mockResolvedValue({outcome: "injected"})};
+            const capabilities = {elicitation: {form: {}}};
+            const client = new AsyncQuestionClient("thread-1", connection as never, capabilities, steering as never);
+            const questions = new AsyncQuestionElicitations("thread-1", capabilities, client, neutral);
+            questions.handleNotification({method: "item/completed", params: {
+                threadId: "thread-1", turnId: "turn-1", completedAtMs: 0,
+                item: {type: "agentMessage", id: "question", text: "Which environment?", phase: "final_answer",
+                    moderation: null, memoryCitation: null, delivery: "async",
+                    questions: [{title: "Which environment?", options: ["Staging", "Production"]}]},
+            }} as never);
+
+            const request = (connection.request.mock.calls[0] as unknown[])[1] as acp.CreateElicitationRequest & {
+                requestedSchema: {description?: string, properties: Record<string, {_meta?: Record<string, unknown>}>},
+            };
+            expect(request.message).toBe("Which environment?");
+            expect(request.requestedSchema.description).toBe("Codex keeps working while you answer. Your answer continues the conversation.");
+            const markers = Object.values(request.requestedSchema.properties)
+                .map(property => property._meta?.["questionCustomAnswer"]).filter(marker => marker !== undefined);
+            expect(markers).toEqual(neutral ? [{version: 1, questionId: "question_0"}] : []);
+            questions.dispose();
         });
 
         it('should use ACP form elicitation for request_user_input when supported', async () => {

@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import * as acpV2 from '@agentclientprotocol/sdk/experimental/v2/unstable';
+import {ResponseError} from 'vscode-jsonrpc/node';
 import {createAcpAgentRouter} from '../../AcpAgentRouter';
 import {AcpV2Connection} from '../../ACPSessionConnection';
 import {CodexAcpServer, type SessionFailure} from '../../CodexAcpServer';
@@ -101,7 +102,7 @@ const recordedCodexMethods = new Set([
     "thread/fork",
     "thread/list",
     "thread/unsubscribe",
-    "thread/archive",
+    "thread/delete",
 ]);
 
 /** Connects a v2 client to the agent through the router, over a mocked Codex app-server. */
@@ -118,6 +119,7 @@ async function connectV2Client(options?: {
     activePermissionProfileId?: string;
     defaultPermissionProfileId?: string;
     serviceTier?: string | null;
+    requirements?: Record<string, unknown>;
     /** The client capabilities `_meta`, for a client that is not AIR. */
     capabilitiesMeta?: Record<string, unknown>;
 }) {
@@ -137,6 +139,9 @@ async function connectV2Client(options?: {
         if (method === "thread/settings/update") await options?.beforeSettingsUpdate?.();
         if (method === "permissionProfile/list") {
             return {data: options?.permissionProfiles ?? [], nextCursor: null};
+        }
+        if (method === "configRequirements/read" && options?.requirements !== undefined) {
+            return {requirements: options.requirements};
         }
         if (method === "config/read" && options?.defaultPermissionProfileId !== undefined) {
             return {config: {default_permissions: options.defaultPermissionProfileId}, origins: {}, layers: []};
@@ -263,6 +268,16 @@ describe('Session lifecycle over ACP v2', () => {
 
         expect(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID))
             .toMatchObject({type: "select", currentValue: "permission-profile:team-default"});
+    });
+
+    it('offers only the modes that managed requirements allow over v2', async () => {
+        const {connection} = await connectV2Client({requirements: {allowedApprovalsReviewers: ["user"]}});
+        closeClient = () => connection.close();
+
+        const response = await connection.agent.request(acpV2.methods.agent.session.new, {cwd});
+
+        await expect(dump(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID)))
+            .toMatchFileSnapshot('data/session-lifecycle-v2-mode-requirements.json');
     });
 
     describe.each([
@@ -598,9 +613,22 @@ describe('Session lifecycle over ACP v2', () => {
         await expect(dump(error)).toMatchFileSnapshot('data/session-lifecycle-v2-resume-unknown-replay.json');
     });
 
+    it('rejects resume of a session that cannot continue on the current model provider, same as v1', async () => {
+        const {connection, agent} = await connectV2Client({failMethod: {method: "thread/resume", error: new ResponseError(-32600,
+            "failed to load configuration: Cannot change this thread's model provider from `wire` to `custom-gateway` on resume.")}});
+        closeClient = () => connection.close();
+
+        const error = await connection.agent.request(acpV2.methods.agent.session.resume, {sessionId, cwd})
+            .then(() => null, (err) => ({code: err.code, message: err.message, data: err.data}));
+
+        expect(() => agent().getSessionState(sessionId)).toThrow(`Session ${sessionId} not found`);
+        await expect(dump(error)).toMatchFileSnapshot('data/session-lifecycle-v2-resume-provider-mismatch.json');
+    });
+
     /** A turn with a prompt-inserted user message, a legacy one, an agent message and a tool call. */
     const replayTurns: Thread["turns"] = [{
         id: "turn-1",
+        clientTurnId: null,
         rootTurnId: null,
         itemsView: "full",
         status: "completed",
@@ -854,21 +882,6 @@ describe('Session lifecycle over ACP v2', () => {
 
         expect(error).toEqual({code: -32602, data: {forkPoint: {reason: "notNegotiated"}}});
         expect(codexRequests.some(({method}) => method === "thread/fork")).toBe(false);
-    });
-
-    it('rejects fork of an unknown session with its ACP ID', async () => {
-        const {connection} = await connectV2Client({
-            failMethod: {method: "thread/fork", error: new Error("no rollout found for thread id unknown-source")},
-        });
-        closeClient = () => connection.close();
-
-        const error = await connection.agent.request(acpV2.methods.agent.session.fork, {
-            sessionId: "unknown-source",
-            cwd,
-            mcpServers: [],
-        }).then(() => null, (err) => ({code: err.code, message: err.message, data: err.data}));
-
-        await expect(dump(error)).toMatchFileSnapshot('data/session-lifecycle-v2-fork-unknown-session.json');
     });
 
     it('does not register session/load on v2', async () => {

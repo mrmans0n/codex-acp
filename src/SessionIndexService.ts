@@ -10,7 +10,7 @@ import path from "node:path";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
 import {ACPSessionConnection, type AcpClientConnection} from "./ACPSessionConnection";
-import {publishAirSessionMetadata} from "./AirExtension";
+import {clientSupportsAirCapability, publishAirSessionMetadata, withAirMeta} from "./AirExtension";
 import type {ServerNotification} from "./app-server";
 import type {CodexAcpClient} from "./CodexAcpClient";
 import type {SessionState} from "./CodexAcpServer";
@@ -22,6 +22,7 @@ import {
     AIR_ARCHIVED_KEY,
     AIR_SESSION_ARCHIVE_KEY,
     AIR_SESSION_BATCH_GET_KEY,
+    AIR_SESSION_TRANSCRIPT_TEXT_KEY,
     AIR_SESSION_INDEX_KEY,
     AIR_SESSION_LIST_SUBSCRIBE_KEY,
     AIR_SESSION_RENAME_KEY,
@@ -56,6 +57,8 @@ import {SessionListSubscriptions, type SessionListSubscriptionTimings, type Thre
 import {SessionWriteQueue} from "./SessionWriteQueue";
 import type {SerializeTitleWrite} from "./TitleGenerator";
 import {readSessionBatchMetadata} from "./SessionBatchGet";
+import {readTranscriptText, transcriptTextOptions} from "./SessionTranscriptText";
+import {throwIfRequestCancelled, withRequestCancellation} from "./RequestCancellation";
 
 /** What the session index needs from `CodexAcpServer`. */
 export interface SessionIndexHost {
@@ -77,6 +80,7 @@ type SessionPage = {sessions: acp.SessionInfo[], nextCursor: string | null};
 export class SessionIndexService {
     /** Where this client's session index metadata goes, or `null` when it did not declare `sessionIndex`. */
     private meta: SessionIndexMeta | null = null;
+    private transcriptTextEnabled = false;
     private readonly activity: SessionIndexActivity;
     private readonly writes = new SessionWriteQueue();
     private readonly titles: SessionIndexTitles;
@@ -120,6 +124,9 @@ export class SessionIndexService {
     configure(clientCapabilities: acp.ClientCapabilities | undefined, {neutral = true}: {neutral?: boolean} = {}): void {
         const meta = sessionIndexMetaOf(clientCapabilities);
         this.meta = meta === NEUTRAL_SESSION_INDEX_META && !neutral ? null : meta;
+        // Transcript text is part of the AIR session index only.
+        this.transcriptTextEnabled = this.meta === AIR_SESSION_INDEX_META
+            && clientSupportsAirCapability(clientCapabilities, AIR_SESSION_TRANSCRIPT_TEXT_KEY);
     }
 
     /** The client declared `sessionIndex`, as AIR or as a client-neutral opt-in. */
@@ -134,7 +141,7 @@ export class SessionIndexService {
      */
     agentCapabilities(): string[] {
         return this.meta === AIR_SESSION_INDEX_META
-            ? [AIR_SESSION_INDEX_KEY, AIR_SESSION_BATCH_GET_KEY, AIR_SESSION_ARCHIVE_KEY, AIR_SESSION_RENAME_KEY, AIR_SESSION_LIST_SUBSCRIBE_KEY, AIR_SESSION_WORKTREES_KEY]
+            ? [AIR_SESSION_INDEX_KEY, AIR_SESSION_BATCH_GET_KEY, AIR_SESSION_ARCHIVE_KEY, AIR_SESSION_RENAME_KEY, AIR_SESSION_LIST_SUBSCRIBE_KEY, AIR_SESSION_WORKTREES_KEY, ...(this.transcriptTextEnabled ? [AIR_SESSION_TRANSCRIPT_TEXT_KEY] : [])]
             : [];
     }
 
@@ -190,17 +197,27 @@ export class SessionIndexService {
         return await this.readRows(cwd, options, params.cursor ?? null);
     }
 
-    /** Metadata only: no adapter list paging, session load/resume or history replay. */
-    async batchGet({sessionIds}: SessionBatchGetRequest): Promise<SessionBatchGetResponse> {
+    /** Reads metadata and optional stored text without loading or resuming a session. */
+    async batchGet({sessionIds, _meta}: SessionBatchGetRequest, signal?: AbortSignal): Promise<SessionBatchGetResponse> {
         this.require(SESSION_BATCH_GET_METHOD);
+        const text = transcriptTextOptions(_meta, sessionIds);
+        if (text && !this.transcriptTextEnabled) throw RequestError.invalidParams(undefined, "Declare sessionTranscriptText in initialize first");
+        throwIfRequestCancelled(signal);
         if (sessionIds.length === 0) return {sessions: []};
-        await this.host.ensureAppServer();
+        await withRequestCancellation(this.host.ensureAppServer(), signal);
         const client = this.host.client();
         const entries = await this.host.runWithProcessCheck(() => readSessionBatchMetadata(
-            client.appServerClient, client.getHomePath(), sessionIds,
+            client.appServerClient, client.getHomePath(), sessionIds, signal,
         ));
         // `thread/read` gives the fork parent, so the rows need no background read for it.
-        return {sessions: await this.rows(entries.map(entry => ({...entry, read: true as const})), true)};
+        const rows = await withRequestCancellation(this.rows(entries.map(entry => ({...entry, read: true as const})), true), signal);
+        if (!text) return {sessions: rows};
+        const requestedCwds = new Set(canonicalCwds(text.cwd));
+        const row = rows.find(row => canonicalCwds(row.cwd).some(cwd => requestedCwds.has(cwd)));
+        const entry = entries.find(entry => entry.thread.id === row?.sessionId);
+        if (!row || !entry) return {sessions: []};
+        const snapshot = await readTranscriptText(client.appServerClient, entry.thread, text.mode, signal);
+        return {sessions: snapshot ? [{...row, _meta: withAirMeta(row._meta, "transcriptTextSnapshot", snapshot)}] : []};
     }
 
     /**
@@ -326,8 +343,7 @@ export class SessionIndexService {
     }
 
     /**
-     * Deletes the thread for `session/delete`: a `sessionIndex` client then means "delete", not "done", because it has
-     * `_session/archive` for that. V2 delete is idempotent. V1 also succeeds if closing an
+     * Permanently deletes the stored thread. V2 delete is idempotent. V1 also succeeds if closing an
      * unpersisted thread already removed it.
      */
     async deleteThread(sessionId: string, missingIsSuccess: boolean): Promise<void> {
