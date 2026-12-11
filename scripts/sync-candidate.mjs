@@ -423,6 +423,7 @@ function downstreamCommitIdentities({
   cwd,
   entries,
   downstreamCommits,
+  replayOrder,
   patchIds,
   ledgerByPatchId,
   ledgerCommits,
@@ -443,8 +444,8 @@ function downstreamCommitIdentities({
     else if (ledgerCommits.has(commit) || ledgerByPatchId.has(id)) reason = "is a ledger patch commit";
     else if (retiredCommits.has(commit)) reason = "is retired";
     else if (upstreamPatchIds.has(id)) reason = "is equivalent to an upstream commit";
-    else if (downstreamCommits.findIndex((candidate, position) =>
-      patchIds[position] === id && !retiredCommits.has(candidate)) !== index) {
+    else if (replayOrder.find((candidate) =>
+      patchIds[downstreamCommits.indexOf(candidate)] === id && !retiredCommits.has(candidate)) !== commit) {
       reason = "is not the first replayed copy of its patch";
     }
     seen.add(commit);
@@ -607,10 +608,21 @@ export function buildSyncCandidate({
     previousReview.toCommit === tagCommit && Array.isArray(previousReview.downstreamCommits)
     ? previousReview.downstreamCommits
     : [];
+  // A reviewed adaptation takes the place of its retired original, so the first replayed copy of a
+  // patch is the first one in this order, not in `rev-list` order.
+  const replayOrder = downstreamReplayOrder({
+    downstreamCommits,
+    patchIds: downstreamCommitPatchIds,
+    ledgerByPatchId,
+    retiredCommits,
+    transitions: ledger.downstreamTransitions ?? [],
+    ledgerPatches: ledger.patches,
+  });
   const {identities: downstreamIdentities, invalid: invalidDownstreamCommits} = downstreamCommitIdentities({
     cwd,
     entries: reviewedDownstream,
     downstreamCommits,
+    replayOrder,
     patchIds: downstreamCommitPatchIds,
     ledgerByPatchId,
     ledgerCommits: new Set(classifications.flatMap((patch) => [patch.originalCommit, patch.commit])),
@@ -664,14 +676,6 @@ export function buildSyncCandidate({
   const seenNonLedgerPatchIds = new Set();
   const redundantDownstreamCommits = [];
   const patchIdByCommit = new Map(downstreamCommits.map((commit, index) => [commit, downstreamCommitPatchIds[index]]));
-  const replayOrder = downstreamReplayOrder({
-    downstreamCommits,
-    patchIds: downstreamCommitPatchIds,
-    ledgerByPatchId,
-    retiredCommits,
-    transitions: ledger.downstreamTransitions ?? [],
-    ledgerPatches: ledger.patches,
-  });
   for (const commit of replayOrder) {
     const id = patchIdByCommit.get(commit);
     const matchingPatch = id ? ledgerByPatchId.get(id) : undefined;
