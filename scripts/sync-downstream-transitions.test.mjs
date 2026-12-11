@@ -220,3 +220,63 @@ test("fails closed when a recorded adaptation replacement is not in protected al
     rmSync(f.root, {recursive: true, force: true});
   }
 }, 60_000);
+
+test("names the replayed copy of an adaptation that conflicts again while an older-dated copy is listed first", () => {
+  const f = fixture();
+  try {
+    // alas also holds a copy of the v1.1.0 adaptation (same change, same patch id) dated right after the original, so
+    // `rev-list` lists the copy first. The replay still places the adaptation where its retired original was.
+    const replayed = git(f.cwd, "rev-parse", `${f.adaptation}^`);
+    const date = Number(git(f.cwd, "show", "-s", "--format=%ct", f.metadata)) + 1;
+    const copy = execFileSync("git", ["commit-tree", `${f.adaptation}^{tree}`, "-p", replayed, "-m", "build: adapt downstream metadata to v1.1.0"], {
+      cwd: f.cwd, encoding: "utf8",
+      env: {...process.env, GIT_AUTHOR_DATE: `${date} +0000`, GIT_COMMITTER_DATE: `${date} +0000`},
+    }).trim();
+    git(f.cwd, "checkout", "alas");
+    git(f.cwd, "merge", "--no-ff", "-s", "ours", "-m", "Merge pull request #2 from copy", copy);
+    assert.equal(patchIdOf(f.cwd, copy), patchIdOf(f.cwd, f.adaptation));
+    const listed = git(f.cwd, "rev-list", "--reverse", "--no-merges", "upstream..alas").split("\n");
+    assert.ok(listed.indexOf(copy) < listed.indexOf(f.adaptation));
+
+    // v1.3.0 changes the line the adaptation changes, so the adaptation conflicts at its original's place.
+    git(f.cwd, "checkout", "upstream");
+    commitFiles(f.cwd, {"package.json": '{"version":"1.3.0"}\n', "meta.txt": "name: upstream3\nversion: 3\n"}, "third stable");
+    git(f.cwd, "tag", "v1.3.0");
+    const next = {tag: "v1.3.0", base: "v1.1.0", ledger: f.advanced};
+    const unresolved = build(f, next);
+    assert.deepEqual(unresolved.conflicts, [{commit: f.adaptation, kind: "downstream"}]);
+    git(f.cwd, "checkout", "--detach", replayPoint(f, "v1.3.0", unresolved.exactCandidateCommit, "record ledger"));
+    const adaptation = commitFiles(f.cwd, {"meta.txt": "name: alas\nversion: 3\n", "tool.txt": TOOL}, "build: adapt downstream metadata to v1.3.0");
+    const entry = (commit, equivalentCommits) => ({
+      commit,
+      subject: "build: adapt downstream metadata to v1.1.0",
+      patchId: patchIdOf(f.cwd, f.adaptation),
+      equivalentCommits,
+      resolution: {
+        action: "adapt",
+        commit: adaptation,
+        automatic: false,
+        rationale: "Keeps the downstream name on top of the v1.3.0 manifest version.",
+        tests: ["scripts/prepare-alas-package.test.mjs"],
+      },
+    });
+    const review = structuredClone(unresolved.syncReview);
+    review.downstreamCommits = [entry(f.adaptation, [copy])];
+    const synced = build(f, {...next, reviewOverride: review});
+    // The adaptation replays first, so it is the copy the review names; the copy is skipped after it.
+    assert.deepEqual(synced.invalidDownstreamCommits, []);
+    assert.deepEqual(synced.conflicts, []);
+    assert.deepEqual(synced.manualReviewReasons, []);
+    assert.deepEqual(synced.appliedDownstreamAdaptations, [{commit: f.adaptation, replacementCommit: adaptation}]);
+    assert.ok(!synced.appliedDownstreamCommits.includes(copy));
+    assert.equal(git(f.cwd, "show", `${synced.exactCandidateCommit}:meta.txt`), "name: alas\nversion: 3");
+
+    // Naming the copy that rev-list lists first is rejected: it never replays first.
+    const copyReview = structuredClone(unresolved.syncReview);
+    copyReview.downstreamCommits = [entry(copy, [f.adaptation])];
+    const wrong = build(f, {...next, reviewOverride: copyReview});
+    assert.deepEqual(wrong.invalidDownstreamCommits, [{commit: copy, reason: "is not the first replayed copy of its patch"}]);
+  } finally {
+    rmSync(f.root, {recursive: true, force: true});
+  }
+}, 120_000);
