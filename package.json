@@ -3,7 +3,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "2.14.1",
+  "version": "2.15.0",
   "description": "",
   "main": "dist/index.js",
   "bin": {
@@ -71,7 +71,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "~2.14.0",
-    "@openai/codex": "^0.177.3",
+    "@openai/codex": "^0.177.4",
     "cross-spawn": "^7.0.6",
     "diff": "^9.0.0",
     "open": "^11.0.1",

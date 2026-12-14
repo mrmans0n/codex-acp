@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "baseTag": "v2.14.1",
+  "baseTag": "v2.15.0",
   "patches": [
     {
       "name": "goal-opt-in",
@@ -683,8 +683,8 @@
       "disposition": "active",
       "retiredCommits": [],
       "lastResolution": {
-        "fromTag": "v2.14.0",
-        "toTag": "v2.14.1",
+        "fromTag": "v2.14.1",
+        "toTag": "v2.15.0",
         "originalCommit": "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
         "action": "retain"
       }
