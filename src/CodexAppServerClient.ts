@@ -46,7 +46,7 @@ import type {
     PermissionProfileListResponse,
     ReviewStartParams,
     ReviewStartResponse,
-    SkillsExtraRootsSetParams,
+    SelectedCapabilityRoot,
     SkillsListParams,
     SkillsListResponse,
     ThreadGoal,
@@ -704,7 +704,7 @@ export class CodexAppServerClient {
         this.staleTurnIds.set(threadId, threadStaleTurns);
     }
 
-    async threadStart(params: ThreadStartParams): Promise<ExperimentalThreadStartResponse> {
+    async threadStart(params: ExperimentalThreadStartParams): Promise<ExperimentalThreadStartResponse> {
         return await this.sendRequest({ method: "thread/start", params: params });
     }
 
@@ -712,11 +712,11 @@ export class CodexAppServerClient {
         return await this.sendRequest({ method: "thread/name/set", params });
     }
 
-    async threadResume(params: ThreadResumeParams): Promise<ExperimentalThreadResumeResponse> {
+    async threadResume(params: ExperimentalThreadResumeParams): Promise<ExperimentalThreadResumeResponse> {
         return await this.sendRequest({ method: "thread/resume", params: params });
     }
 
-    async threadFork(params: ThreadForkParams): Promise<ExperimentalThreadForkResponse> {
+    async threadFork(params: ThreadForkParams & ExperimentalPermissionParams): Promise<ExperimentalThreadForkResponse> {
         return await this.sendRequest({ method: "thread/fork", params: params });
     }
 
@@ -1075,10 +1075,6 @@ export class CodexAppServerClient {
         return await this.sendRequest({ method: "permissionProfile/list", params });
     }
 
-    async skillsExtraRootsSet(params: SkillsExtraRootsSetParams): Promise<void> {
-        return await this.sendRequest({ method: "skills/extraRoots/set", params });
-    }
-
     async listSkills(params: SkillsListParams): Promise<SkillsListResponse> {
         return await this.sendRequest({ method: "skills/list", params });
     }
@@ -1396,25 +1392,6 @@ export class CodexAppServerClient {
         return [...this.threadLoads.keys()];
     }
 
-    /** Validates a reviewed process/configuration and returns the final synchronous dispatch fence. */
-    hookExecutionGate: ((cwd?: string, modelProvider?: string | null) => Promise<() => void>) | undefined;
-
-    private dispatchRequest<R>(request: CodexRequest): Promise<R> {
-        const activeGoal = request.method === "thread/goal/set" && request.params.status !== "paused";
-        if (this.hookExecutionGate !== undefined && (activeGoal || ["thread/start", "thread/resume", "thread/fork", "turn/start", "review/start"].includes(request.method))) {
-            return this.dispatchReviewedRequest(request, this.hookExecutionGate);
-        }
-        return request.params ? this.connection.sendRequest<R>(request.method, request.params)
-            : this.connection.sendRequest<R>(request.method);
-    }
-
-    private async dispatchReviewedRequest<R>(request: CodexRequest, gate: (cwd?: string, modelProvider?: string | null) => Promise<() => void>): Promise<R> {
-        const params = request.params as {cwd?: string | null; modelProvider?: string | null};
-        const fence = await gate(params.cwd ?? undefined, params.modelProvider);
-        fence();
-        return await this.connection.sendRequest<R>(request.method, request.params);
-    }
-
     private async sendRequest<R>(request: CodexRequest): Promise<R> {
         for (const callback of this.codexEventHandlers) {
             callback({ eventType: "request", ...request});
@@ -1423,7 +1400,12 @@ export class CodexAppServerClient {
         let result: any;
         try {
             if (loadedThreadId === null) {
-                result = await this.dispatchRequest<R>(request);
+                if (request.params) {
+                    result = await this.connection.sendRequest<R>(request.method, request.params)
+                }
+                else {
+                    result = await this.connection.sendRequest<R>(request.method);
+                }
             } else {
                 result = await this.threadLoadGate(loadedThreadId, () => this.sendThreadLoad<R>(loadedThreadId, request));
             }
@@ -1439,7 +1421,7 @@ export class CodexAppServerClient {
     private async sendThreadLoad<R>(threadId: string, request: CodexRequest): Promise<R> {
         this.threadLoads.set(threadId, (this.threadLoads.get(threadId) ?? 0) + 1);
         try {
-            return await this.dispatchRequest<R>(request);
+            return await this.connection.sendRequest<R>(request.method, (request as {params?: unknown}).params);
         } finally {
             const count = (this.threadLoads.get(threadId) ?? 1) - 1;
             if (count > 0) this.threadLoads.set(threadId, count);
@@ -1510,10 +1492,16 @@ export type ExperimentalConfigRequirementsReadResponse = Omit<ConfigRequirements
     requirements: ExperimentalConfigRequirements | null;
 };
 
-export type ExperimentalTurnStartParams = TurnStartParams & {
+type ExperimentalPermissionParams = {
     permissions?: string | null;
     runtimeWorkspaceRoots?: string[] | null;
 };
+
+export type ExperimentalThreadStartParams = ThreadStartParams & {
+    selectedCapabilityRoots?: SelectedCapabilityRoot[] | null;
+};
+export type ExperimentalThreadResumeParams = ThreadResumeParams & ExperimentalPermissionParams;
+export type ExperimentalTurnStartParams = TurnStartParams & ExperimentalPermissionParams;
 
 // `thread/sample` is an experimental app-server method missing from the stable generated schema.
 export type ThreadSampleParams = {

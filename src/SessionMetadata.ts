@@ -1,4 +1,4 @@
-import type {ModeRequirements} from "./AgentMode";
+import type {ModeRequirements, RestoredPermissions} from "./AgentMode";
 import type {ModeKind} from "./app-server/ModeKind";
 import type {
     ApprovalsReviewer,
@@ -10,7 +10,6 @@ import type {
     ThreadStatus,
 } from "./app-server/v2";
 import type {SessionInstructions} from "./ClientSystemPrompt";
-import type {ForkPointResult} from "./SessionFork";
 import type {McpStartupFailure} from "./mcp/McpStartupTracker";
 
 export type SessionOptionMetadata = {
@@ -19,6 +18,7 @@ export type SessionOptionMetadata = {
     collaborationMode: ModeKind,
     currentServiceTier?: string | null,
     activePermissionProfileId?: string | null,
+    restoredPermissions?: RestoredPermissions,
     approvalPolicy?: AskForApproval,
     approvalsReviewer?: ApprovalsReviewer,
     permissionProfiles?: PermissionProfileSummary[],
@@ -40,8 +40,6 @@ export type SessionMetadata = SessionOptionMetadata & {
     /** Whether `thread/revert` takes the thread, see `isRewindableThread`. */
     rewindable?: boolean,
     rolloutPath?: string | null,
-    /** The fork point that a client-neutral `session/fork` resolved. */
-    forkPoint?: ForkPointResult,
 }
 
 export type SessionMetadataWithThread = SessionMetadata & {

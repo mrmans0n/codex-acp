@@ -55,7 +55,7 @@ describe("createModelConfigOption", () => {
         ];
 
         it("lists the efforts of each model in the Codex order with the default as the recommendation", () => {
-            const option = createModelConfigOption(models, "uncataloged", undefined, "air");
+            const option = createModelConfigOption(models, "uncataloged", undefined, true);
             expect(option.type === "select" && option.options).toEqual([
                 {value: "uncataloged", name: "uncataloged", description: null},
                 {
@@ -75,7 +75,7 @@ describe("createModelConfigOption", () => {
 
         it.each(["ordered", "unlisted-default"])("recommends the effort that the effort option of %s recommends", id => {
             const model = models.find(candidate => candidate.id === id)!;
-            const modelOption = createModelConfigOption(models, id, undefined, "air");
+            const modelOption = createModelConfigOption(models, id, undefined, true);
             const effortOption = createReasoningEffortConfigOption(
                 model.supportedReasoningEfforts, model.defaultReasoningEffort, model.defaultReasoningEffort,
             );

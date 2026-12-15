@@ -7,9 +7,9 @@ import {AcpV2Connection} from '../../ACPSessionConnection';
 import {CodexAcpServer, type SessionFailure} from '../../CodexAcpServer';
 import {CodexAcpClient} from '../../CodexAcpClient';
 import {CodexAppServerClient} from '../../CodexAppServerClient';
-import type {PermissionProfileSummary, SkillsListParams, SkillsListResponse, Thread} from '../../app-server/v2';
+import type {PermissionProfileSummary, SkillsListParams, SkillsListResponse, Thread, ThreadReadParams} from '../../app-server/v2';
 import {MODE_CONFIG_ID} from '../../AgentMode';
-import {FAST_MODE_CONFIG_ID} from '../../FastModeConfig';
+import {SPEED_CONFIG_ID} from '../../FastModeConfig';
 import {createTestModel} from '../acp-test-utils';
 import {createMockConnections} from './test-utils';
 import {checkV2SessionUpdate, expectConformingV2SessionUpdates} from './v2-session-update-guard';
@@ -113,15 +113,13 @@ async function connectV2Client(options?: {
     listSkills?: (params: SkillsListParams) => Promise<SkillsListResponse>;
     air?: boolean;
     thread?: Partial<Thread>;
-    beforeThreadRead?: () => Promise<void>;
+    beforeHistoryRead?: () => Promise<void>;
     beforeSettingsUpdate?: () => Promise<void>;
     permissionProfiles?: PermissionProfileSummary[];
     activePermissionProfileId?: string;
     defaultPermissionProfileId?: string;
     serviceTier?: string | null;
     requirements?: Record<string, unknown>;
-    /** The client capabilities `_meta`, for a client that is not AIR. */
-    capabilitiesMeta?: Record<string, unknown>;
 }) {
     const mocks = createMockConnections();
     const codexRequests: Array<{method: string, params: unknown}> = [];
@@ -135,7 +133,7 @@ async function connectV2Client(options?: {
         if (method === "skills/list" && options?.listSkills) {
             return options.listSkills(params as SkillsListParams);
         }
-        if (method === "thread/read") await options?.beforeThreadRead?.();
+        if (method === "thread/read" && (params as ThreadReadParams).includeTurns) await options?.beforeHistoryRead?.();
         if (method === "thread/settings/update") await options?.beforeSettingsUpdate?.();
         if (method === "permissionProfile/list") {
             return {data: options?.permissionProfiles ?? [], nextCursor: null};
@@ -181,20 +179,12 @@ async function connectV2Client(options?: {
             updates.push(ctx.params);
         })
         .connect(acp.ndJsonStream(clientToAgent.writable, agentToClient.readable));
-    const initializeResponse = await connection.agent.request(acpV2.methods.agent.initialize, {
+    await connection.agent.request(acpV2.methods.agent.initialize, {
         protocolVersion: 2,
         info: {name: "test-client", version: "1.0.0"},
         ...(options?.air ? {capabilities: {_meta: {jetbrains: {air: {version: 1}}}}} : {}),
-        ...(options?.capabilitiesMeta ? {capabilities: {_meta: options.capabilitiesMeta}} : {}),
     });
-    return {
-        connection,
-        agent: () => agent!,
-        initializeResponse,
-        codexRequests,
-        updates,
-        emit: mocks.getUnhandledNotificationHandler()!,
-    };
+    return {connection, agent: () => agent!, codexRequests, updates, emit: mocks.getUnhandledNotificationHandler()!};
 }
 
 /**
@@ -285,14 +275,14 @@ describe('Session lifecycle over ACP v2', () => {
         {operation: "resume", replayFrom: null},
         {operation: "resume", replayFrom: {type: "start"}},
         {operation: "fork", replayFrom: undefined},
-    ] as const)('Fast mode over v2 $operation with replayFrom=$replayFrom', ({operation, replayFrom}) => {
+    ] as const)('Speed over v2 $operation with replayFrom=$replayFrom', ({operation, replayFrom}) => {
         it.each([
             {serviceTier: "fast", enabled: true},
             {serviceTier: "priority", enabled: true},
             {serviceTier: "flex", enabled: false},
             {serviceTier: null, enabled: false},
             {serviceTier: "unknown", enabled: false},
-        ])('restores Fast mode from the app-server tier $serviceTier', async ({serviceTier, enabled}) => {
+        ])('restores the speed from the app-server tier $serviceTier', async ({serviceTier, enabled}) => {
             const {connection} = await connectV2Client({serviceTier});
             closeClient = () => connection.close();
 
@@ -300,8 +290,8 @@ describe('Session lifecycle over ACP v2', () => {
                 sessionId, cwd, ...(replayFrom === undefined ? {} : {replayFrom}),
             });
 
-            await expect(dump(response.configOptions?.find(option => option.configId === FAST_MODE_CONFIG_ID)))
-                .toMatchFileSnapshot(`data/session-lifecycle-v2-fast-mode-${enabled ? "on" : "off"}.json`);
+            await expect(dump(response.configOptions?.find(option => option.configId === SPEED_CONFIG_ID)))
+                .toMatchFileSnapshot(`data/session-lifecycle-v2-speed-${enabled ? "fast" : "standard"}.json`);
         });
     });
 
@@ -321,7 +311,7 @@ describe('Session lifecycle over ACP v2', () => {
             const response = await connection.agent.request(acpV2.methods.agent.session.resume, {sessionId, cwd, replayFrom});
 
             expect(response.configOptions).toEqual(preview.configOptions);
-            expect(response.configOptions?.find(option => option.configId === FAST_MODE_CONFIG_ID)?.currentValue).toBe(true);
+            expect(response.configOptions?.find(option => option.configId === SPEED_CONFIG_ID)?.currentValue).toBe("fast");
             expect(response.configOptions?.find(option => option.configId === MODE_CONFIG_ID)?.currentValue)
                 .toBe("permission-profile:dev");
         },
@@ -759,7 +749,7 @@ describe('Session lifecycle over ACP v2', () => {
         const {connection, updates, emit} = await connectV2Client({
             replayTurns,
             thread: {name: "Before replay"},
-            beforeThreadRead: async () => { readStarted(); await readGate; },
+            beforeHistoryRead: async () => { readStarted(); await readGate; },
         });
         closeClient = () => connection.close();
 
@@ -843,45 +833,6 @@ describe('Session lifecycle over ACP v2', () => {
         }).then(() => null, (err) => ({code: err.code, message: err.message}));
 
         await expect(dump(error)).toMatchFileSnapshot('data/session-lifecycle-v2-fork-invalid-params.json');
-    });
-
-    it('negotiates the client-neutral fork point and reports the turn boundary of a fork at a message', async () => {
-        const {connection, initializeResponse} = await connectV2Client({
-            capabilitiesMeta: {forkPoint: {version: 1}},
-            replayTurns: [
-                {id: "turn-1", items: [{type: "agentMessage", id: "msg-1", text: "First"}, {type: "reasoning", id: "r-1"}]},
-                {id: "turn-2", items: [{type: "agentMessage", id: "msg-2", text: "Second"}]},
-            ] as any,
-        });
-        closeClient = () => connection.close();
-
-        expect(initializeResponse._meta?.["forkPoint"]).toEqual({version: 1, boundary: "turn"});
-        const response = await connection.agent.request(acpV2.methods.agent.session.fork, {
-            sessionId,
-            cwd,
-            mcpServers: [],
-            _meta: {forkPoint: {messageId: "msg-1"}},
-        });
-
-        expect(response._meta).toEqual({
-            forkPoint: {boundary: "turn", messageId: "msg-1", turnId: "turn-1", lastItemId: "r-1", matchedBy: "id"},
-        });
-    });
-
-    it('rejects the client-neutral fork point from a client that did not opt in', async () => {
-        const {connection, initializeResponse, codexRequests} = await connectV2Client();
-        closeClient = () => connection.close();
-
-        expect(initializeResponse._meta).not.toHaveProperty("forkPoint");
-        const error = await connection.agent.request(acpV2.methods.agent.session.fork, {
-            sessionId,
-            cwd,
-            mcpServers: [],
-            _meta: {forkPoint: {messageId: "msg-1"}},
-        }).then(() => null, (err) => ({code: err.code, data: err.data}));
-
-        expect(error).toEqual({code: -32602, data: {forkPoint: {reason: "notNegotiated"}}});
-        expect(codexRequests.some(({method}) => method === "thread/fork")).toBe(false);
     });
 
     it('does not register session/load on v2', async () => {

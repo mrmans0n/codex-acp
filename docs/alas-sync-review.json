@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "fromTag": "v2.14.1",
-  "toTag": "v2.15.0",
-  "toCommit": "08d5773002076ac3218d46f6231c5dc903499fd2",
+  "fromTag": "v2.15.0",
+  "toTag": "v2.16.0",
+  "toCommit": "c88eb34f4ca952d168175ed4edbd5eefde378176",
   "canonicalHead": null,
   "patches": [
     {
@@ -14,16 +14,15 @@
       "patchId": "502fa21988344c560170b5b68c11df5f75e79ea7",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexEventHandler.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch goal events, goalSessionInfoUpdate or GoalExtension. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/thread-goal-events.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -33,17 +32,15 @@
       "appliedCommit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
       "disposition": "active",
       "patchId": "154f8ddca331a47e1050178e0159d3b2bb361859",
-      "classification": "unaffected",
-      "overlappingFiles": [],
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts"
+      ],
       "resolution": {
-        "action": "retain",
-        "automatic": true,
-        "rationale": "No equivalent or overlapping upstream stable change was detected.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/async-tasks.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -53,15 +50,16 @@
       "appliedCommit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
       "disposition": "active",
       "patchId": "426c3ade7968e6437d768f0cdd87d713d1072f64",
-      "classification": "unaffected",
-      "overlappingFiles": [],
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
+      ],
       "resolution": {
-        "action": "retain",
-        "automatic": true,
-        "rationale": "No equivalent or overlapping upstream stable change was detected.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
-        ]
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -73,19 +71,20 @@
       "patchId": "79e3b52790d16a0388571fc14f3c2d297637266c",
       "classification": "overlap",
       "overlappingFiles": [
+        "README.md",
         "docs/air-extensions.md",
-        "src/__tests__/acp-test-utils.ts"
+        "src/CodexAcpClient.ts",
+        "src/CodexAcpServer.ts",
+        "src/SessionFork.ts",
+        "src/__tests__/acp-test-utils.ts",
+        "src/__tests__/scenarios/baseline.ts",
+        "src/__tests__/scenarios/data/air/history-replay.jsonl"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md and src/__tests__/acp-test-utils.ts. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. The shared mock fixture now answers config/read with an empty config (#661); the patch reads the configured developer_instructions with optional chaining, so an empty config still means no baseline, and its tests install their own config/read answers. The title thread is ephemeral and separate from the session thread start, resume and fork paths that carry the appended prompt, so #629/#661 neither receive nor drop it. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/SessionInstructions.test.ts",
-          "src/__tests__/CodexACPAgent/session-instructions.test.ts",
-          "src/__tests__/CodexACPAgent/session-instructions-native.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -97,17 +96,14 @@
       "patchId": "31a43dc8e9b7cd622046721958fad510143c900b",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Transcript text stays AIR-only (transcriptTextEnabled is set only for the AIR session index meta), so #884's -32603 for a zstd rollout on an old Node.js applies to AIR requests only; neutral list and batch requests carry no transcript text. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/session-index.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -119,17 +115,17 @@
       "patchId": "9b534b0193bc27c8b269940ecba02ccc055d6614",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/AcpAgentRouter.ts",
+        "src/CodexAcpServer.ts",
+        "src/CodexAppServerClient.ts",
+        "src/__tests__/app-server-recovery/recovery.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. #661 disables hooks only in the title thread's own config; hook review and listing are unchanged. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/app-server-recovery/recovery.test.ts",
-          "src/__tests__/scenarios/client-profiles.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -139,15 +135,18 @@
       "appliedCommit": "85c98719f8dcb8d2fa802dc32a46ca36926dc666",
       "disposition": "active",
       "patchId": "e8a0dfe6d036245afe247fccbf731c4ae31a93c2",
-      "classification": "unaffected",
-      "overlappingFiles": [],
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpClient.ts",
+        "src/CodexAcpServer.ts",
+        "src/CodexAppServerClient.ts",
+        "src/__tests__/app-server-recovery/recovery.test.ts"
+      ],
       "resolution": {
-        "action": "retain",
-        "automatic": true,
-        "rationale": "No equivalent or overlapping upstream stable change was detected.",
-        "tests": [
-          "src/__tests__/app-server-recovery/recovery.test.ts"
-        ]
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -158,7 +157,11 @@
       "disposition": "dropped",
       "patchId": "085c003657a8716cee8c6576eead2f6a51f36e05",
       "classification": "absorbed",
-      "overlappingFiles": [],
+      "overlappingFiles": [
+        "README.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexEventHandler.ts"
+      ],
       "resolution": {
         "action": "drop",
         "automatic": true,
@@ -181,18 +184,19 @@
       "patchId": "ce9368f6648d4ca86be29714316a6cda10095192",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/SessionFork.ts",
+        "src/SessionMetadata.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
+        "src/__tests__/CodexACPAgent/session-fork.test.ts",
+        "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch session fork, resolveForkTurn or the fork fingerprint. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-fork.test.ts",
-          "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -204,19 +208,15 @@
       "patchId": "7c9b1b607b41ba2713f82c6468d01985fcd660a7",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/load-session.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch FileChangeReporter or file-change events. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/file-change-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/load-session.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -229,21 +229,16 @@
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
         "src/__tests__/acp-test-utils.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md and src/__tests__/acp-test-utils.ts. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. The acp-test-utils overlap is context only: upstream changes the mock connection's sendRequest, the patch extends createTestEventHandler's options. #885 adds a `label` to each quota meter in upstream's -32003 quota data; the neutral failure record is built next to that data and does not copy or reshape the meters, so the quota-exceeded wire tests keep passing for the AIR and neutral forms. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-notices.test.ts",
-          "src/__tests__/CodexACPAgent/structured-failures-v2.test.ts",
-          "src/__tests__/CodexACPAgent/typed-session-failure-wire.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -255,19 +250,14 @@
       "patchId": "e05ef9c6e743320f7638fcadb0707c3ae2f0b8e6",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch the agent file change report. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/AgentFileChangeReport.test.ts",
-          "src/__tests__/CodexACPAgent/agent-file-change-report.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -279,18 +269,14 @@
       "patchId": "92f2558dccd7668e1842258c457696e0392e16ed",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch permission requests, elicitations or their metadata. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/approval-events.test.ts",
-          "src/__tests__/CodexACPAgent/elicitation-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -302,17 +288,14 @@
       "patchId": "e63a12018b6ef6198040e15a522b01813d82056b",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch session config options or recommended values. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-config-options.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -325,17 +308,15 @@
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
-        "src/CodexCommands.ts"
+        "src/CodexAcpServer.ts",
+        "src/CodexCommands.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md and src/CodexCommands.ts. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. In src/CodexCommands.ts #885 replaces the private formatWindowLabel used by the /status rate-limit lines with formatRateLimitWindow; the patch changes only the available-command metadata (buildAvailableCommands, getBuiltinCommands, neutralCommandPresentation). The hunks are disjoint and no downstream code calls the removed helper. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -347,18 +328,15 @@
       "patchId": "a5ec7d0016ac01105fdb9c69d6e4c673939c5257",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/v2-prompt-harness.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch PromptSuggestionGenerator or the prediction gate. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/prompt-suggestions.test.ts",
-          "src/__tests__/PromptSuggestionGenerator.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -370,15 +348,17 @@
       "patchId": "fe04569e38e1edca9ff4f0ac2cf00230ff51e194",
       "classification": "overlap",
       "overlappingFiles": [
-        "docs/air-extensions.md"
+        "docs/air-extensions.md",
+        "docs/session-cursors.md",
+        "src/CodexAcpServer.ts",
+        "src/SessionRewind.ts",
+        "src/__tests__/CodexACPAgent/session-rewind.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md. Upstream v2.14.1..v2.15.0 is quota meter labels by window duration (#885: formatRateLimitWindow shared by /status and the account quota meters, which gain a `label`), the title-generation thread released after its turn and started read-only with the configured MCP servers and hooks disabled (#629/#661, a config/read before thread/start), restored startup on Node.js versions without zstd support (#884: transcript text of a zstd legacy rollout returns -32603 there) and Codex 0.177.4 (#887). No workflow, ACP SDK or capability change. The docs/air-extensions.md overlap is the two lines #884 adds to the AIR session index transcript-text section; the patch's own documentation hunks are elsewhere in the file and stay unchanged. Upstream does not touch session rewind or session cursors. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/session-rewind.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -388,18 +368,18 @@
       "appliedCommit": null,
       "disposition": "active",
       "patchId": "2622fb58ec30b9b94258def33bfe536638c9e34d",
-      "classification": "unaffected",
-      "overlappingFiles": [],
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts"
+      ],
       "resolution": {
-        "action": "retain",
-        "automatic": true,
-        "rationale": "No equivalent or overlapping upstream stable change was detected.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/model-reasoning-efforts.test.ts"
-        ]
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
       }
     }
   ],
   "preservedCommits": [],
-  "resolved": true
+  "resolved": false
 }

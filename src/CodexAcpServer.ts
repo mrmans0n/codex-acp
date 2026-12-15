@@ -1,6 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError, type SessionId, type SessionModeState} from "@agentclientprotocol/sdk/unstable";
-import {SYSTEM_PROMPT_CAPABILITY, withSessionInstructionAppend} from "./SessionInstructions";
 import {CodexEventHandler, type CompletedPlan, failureWasShownAsMessage, SessionFailureIds} from "./CodexEventHandler";
 import {AccountQuota, readAccountQuota} from "./AccountQuota";
 import {attachmentFileUri, desktopAttachmentHistory} from "./DesktopAttachmentHistory";
@@ -16,14 +15,14 @@ import type {ProviderStartupConfig} from "./CodexConfigOverride";
 import {isDeepStrictEqual} from "node:util";
 import {createMcpServerSignIn} from "./mcp/McpServerSignIn";
 import {attributeMcpRequest} from "./mcp/McpRequestAttribution";
-import {getRequestedMcpServerNames, McpSessionStartup, parseMcpStartupAwaitTimeoutMs} from "./mcp/McpSessionStartup";
+import {McpSessionStartup, parseMcpStartupAwaitTimeoutMs} from "./mcp/McpSessionStartup";
 import {
     CodexAcpClient,
     type GatewayConfig,
     type JsonObject,
     OPENAI_PROVIDER_ID,
     type SessionMetadata,
-    type SessionMetadataWithThread,
+    type SessionReloadReason,
     type RecordedSubagentEntry,
     type UrlElicitationRequester,
     withoutDuplicateReviewText,
@@ -102,7 +101,7 @@ import type {
 import type {RateLimitsMap} from "./RateLimitsMap";
 import {ModelId} from "./ModelId";
 import {normalizeSessionTitle} from "./SessionTitle";
-import {AgentMode, MODE_CONFIG_ID} from "./AgentMode";
+import {AgentMode, MODE_CONFIG_ID, type RestoredPermissions} from "./AgentMode";
 import {
     COLLABORATION_MODE_CONFIG_ID,
     createCollaborationModeConfigOption,
@@ -131,7 +130,7 @@ import {settledWithin} from "./StdUtils";
 import type {ToolCallReports} from "./ToolCallReports";
 import {AcpClientDelivery} from "./AcpClientDelivery";
 import {throwIfRequestCancelled, withRequestCancellation} from "./RequestCancellation";
-import {type AcpMcpServer, getMcpServerName, type WithAcpMcpServers} from "./McpServerConfig";
+import type {AcpMcpServer, WithAcpMcpServers} from "./McpServerConfig";
 import {
     AUTH_STATUS_META_KEY,
     AUTH_STATUS_UPDATE_METHOD,
@@ -168,19 +167,15 @@ import {PlanReviewReporter} from "./tool-calls/reporters/PlanReviewReporter";
 import {SubagentActivityReporter} from "./tool-calls/reporters/SubagentActivityReporter";
 import {WebSearchReporter} from "./tool-calls/reporters/WebSearchReporter";
 import {
-    clientSupportsBooleanConfigOptions,
-    changeSpeedTier,
-    createFastModeConfigOption,
-    createUltrafastModeConfigOption,
-    FAST_MODE_CONFIG_ID,
-    FAST_MODE_OFF,
-    FAST_MODE_ON,
+    createSpeedConfigOption,
     modelSpeedTiers,
     type ModelSpeedTiers,
     resolveServiceTier,
     type SpeedTier,
+    parseSpeedValue,
+    SPEED_CONFIG_ID,
+    SPEED_OFF,
     speedTierFromServiceTier,
-    ULTRAFAST_MODE_CONFIG_ID,
 } from "./FastModeConfig";
 import packageJson from "../package.json";
 import {SteerLanding} from "./SteerLanding";
@@ -192,6 +187,7 @@ import {
     resolveCursorTurn,
     resolveForkTurn,
     clientSupportsCursors,
+    clientSupportsRewind,
     forkCursorUpdate,
     ReplayCursors,
     withRewindCapability,
@@ -199,9 +195,7 @@ import {
     type CursorUpdate,
 } from "./SessionCursors";
 import {
-    clientRequestsNeutralSessionRewind,
-    NEUTRAL_SESSION_REWIND_META_KEY,
-    neutralSessionRewindCapability,
+    rewindRefusedError,
     rewindSession,
     SESSION_REWIND_METHOD,
     type SessionRewindRequest,
@@ -254,8 +248,8 @@ import {SubagentAssociations} from "./subagents/SubagentAssociations";
 import {SubagentInteractionHandlers} from "./subagents/SubagentInteractionHandlers";
 import type {SubagentEventRouter} from "./subagents/SubagentEventRouter";
 import {subagentConfigurationOptions} from "./subagents/SubagentConfiguration";
-import {type CodexHookIdentity} from "./CodexHookTrust";
-import {CodexHookReview, type ReviewedCodexHooks} from "./CodexHookReview";
+import {listCodexHooks, trustCodexHooks, type CodexHookIdentity} from "./CodexHookTrust";
+import type {HooksListEntry} from "./app-server/v2/HooksListEntry";
 import {
     accountFromUpdated,
     fromAccount,
@@ -265,13 +259,7 @@ import {
 } from "./AuthStatusMeta";
 import {randomUUID} from "node:crypto";
 import {TitleGenerator} from "./TitleGenerator";
-import {
-    PROMPT_SUGGESTIONS_META_KEY,
-    PromptSuggestionGenerator,
-    promptSuggestionsEnabled,
-    promptSuggestionsMeta,
-    promptSuggestionsRequestId,
-} from "./PromptSuggestionGenerator";
+import {PromptSuggestionGenerator, promptSuggestionsEnabled, promptSuggestionsMeta} from "./PromptSuggestionGenerator";
 import {once} from "node:events";
 import {
     AIR_AGENT_FILE_CHANGE_REPORT_KEY,
@@ -298,49 +286,23 @@ import {
     publishAirSessionMetadata,
 } from "./AirExtension";
 import type {SessionOptionMetadata} from "./SessionMetadata";
-import {NEUTRAL_SESSION_INDEX_META_KEY} from "./SessionIndex";
-import {
-    clientRequestsNeutralForkPoint,
-    forkPointNotNegotiatedError,
-    hasNeutralForkPoint,
-    NEUTRAL_FORK_POINT_META_KEY,
-    neutralForkPointCapability,
-} from "./SessionFork";
-import {NEUTRAL_DIFF_PATCH_META_KEY, neutralDiffPatchCapability} from "./GitPatch";
-import {
-    NEUTRAL_SESSION_FAILURE_META_KEY,
-    NeutralSessionFailureLedger,
-    neutralSessionFailureCapability,
-} from "./SessionFailureExtension";
 import {SessionIndexService} from "./SessionIndexService";
 import type {SessionIndexTitleState} from "./SessionIndexTitles";
-import {ASYNC_TASK_STOP_METHOD, asyncTaskCapability} from "./async-tasks/AsyncTaskExtension";
+import {ASYNC_TASK_STOP_METHOD} from "./async-tasks/AsyncTaskExtension";
 import {CodexBackgroundTasks} from "./async-tasks/CodexBackgroundTasks";
 import {clientSupportsCompaction, CodexSessionCompactions, createCompactionUpdate} from "./CodexSessionCompactions";
 import {CodexSessionToolCalls} from "./CodexSessionToolCalls";
 import {
     type AgentFileChangeReport,
-    type AgentFileChangeReportFormat,
     type AgentFileChangeReportRequest,
     type AgentFileChangeReportUnavailableReason,
     type AgentFileChangeWorkspace,
     AgentFileChangeReportError,
-    agentFileChangeReportMeta,
-    agentFileChangeReportRequestFor,
-    NEUTRAL_AGENT_FILE_CHANGE_REPORT_META_KEY,
-    neutralAgentFileChangeReportCapability,
     captureAgentFileChangeWorkspace,
     createReportedAgentFileChangeReport,
     createUnavailableAgentFileChangeReport,
+    parseAgentFileChangeReportRequest,
 } from "./AgentFileChangeReport";
-import {
-    NEUTRAL_PERMISSION_PRESENTATION_META_KEY,
-    NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY,
-    NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY,
-    NEUTRAL_REASONING_EFFORTS_META_KEY,
-    NEUTRAL_COMMAND_PRESENTATION_META_KEY,
-    neutralPresentationCapability,
-} from "./permissions/metadata";
 
 
 interface SessionOptionState {
@@ -351,6 +313,8 @@ interface SessionOptionState {
     supportedReasoningEfforts: Array<ReasoningEffortOption>,
     supportedInputModalities: Array<InputModality>,
     agentMode: AgentMode,
+    /** Keep Codex's resolved permissions until the client selects a preset. */
+    restoredPermissions?: RestoredPermissions,
     availableAgentModes: AgentMode[],
     collaborationMode: ModeKind,
     speedTier: SpeedTier | null;
@@ -418,7 +382,7 @@ export interface SessionState extends SessionIndexTitleState, SessionOptionState
     /** Whether `thread/revert` takes the thread: not ephemeral, with paginated history. */
     rewindable: boolean;
     rolloutPath: string | null;
-    /** A `_session/rewind` runs. The reload that `thread/revert` makes reports its thread status, which the client need not see. */
+    /** A rewind runs. The reload that `thread/revert` makes reports its thread status, which the client need not see. */
     rewinding: boolean;
     modelContextWindow: number | null;
     rateLimits: RateLimitsMap | null;
@@ -427,20 +391,14 @@ export interface SessionState extends SessionIndexTitleState, SessionOptionState
     authProvider: string | null;
     cwd: string;
     additionalDirectories: string[];
-    mcpServers?: Array<AcpMcpServer>;
-    sessionMcpServers?: Array<string>;
+    mcpServers: AcpMcpServer[];
     currentGoal?: ThreadGoalSnapshot | null;
     goalRevision: number;
-    /**
-     * The app-server client whose notifications for this thread reach an ACP event handler, and when that
-     * subscription settles. A restarted app-server has a new client without the subscription.
-     */
-    eventSubscription?: {client: CodexAcpClient, ready: Promise<void>};
     sessionTitle: string | null;
     sessionTitleSource: "unset" | "fallback" | "explicit" | "unknown";
     sessionFailure?: SessionFailure;
     titleGen?: TitleGenerator;
-    /** Predicts the follow-up prompt of a finished turn; set for AIR and client-neutral clients only. */
+    /** Predicts the follow-up prompt of a finished turn; set for AIR clients only. */
     promptSuggestions?: PromptSuggestionGenerator | undefined;
     subagents: SubagentEventRouter;
     subagentTransition?: Promise<void>;
@@ -474,12 +432,6 @@ export interface SessionFailure {
     title: string;
     details?: string;
     actions: SessionFailureAction[];
-    /**
-     * The adapter's internal kind of the failure. Only the client-neutral form sends it:
-     * `CodexEventHandler.createSessionFailureMeta` removes it from the AIR record. The event handler sets it on
-     * every record it builds; upstream's AIR-only records have none.
-     */
-    kind?: string;
 }
 
 /**
@@ -499,6 +451,9 @@ const PLAN_IMPLEMENTATION_MESSAGE_ID_PREFIX = "codex-acp:plan-implementation:";
  * place -- and Codex registering the turn as interruptible.
  */
 const NO_ACTIVE_TURN_RETRY_DELAYS_MS = [25, 50, 100, 200, 400];
+/** How long `session/rewind` waits for the interrupted turns of the session's subagents to end. */
+const SUBAGENT_STOP_TIMEOUT_MS = 10_000;
+const SUBAGENT_STOP_POLL_MS = 25;
 const AUTH_STATUS_QUERY_TIMEOUT_MS = 100;
 
 function foregroundFromThreadStatus(status?: Thread["status"]): boolean | "unknown" {
@@ -565,6 +520,14 @@ const DENY_ALL_ELICITATIONS: ElicitationHandler = {
     handleElicitation: async () => ({action: "cancel", content: null, _meta: null}),
     handleUserInput: async () => ({answers: {}}),
 };
+
+function clientSupportsTypedSessionFailures(capabilities: acp.ClientCapabilities | null): boolean {
+    return clientSupportsAirCapability(capabilities, AIR_SESSION_FAILURE_KEY);
+}
+
+function clientSupportsAgentFileChangeReports(capabilities: acp.ClientCapabilities | null): boolean {
+    return clientSupportsAirCapability(capabilities, AIR_AGENT_FILE_CHANGE_REPORT_KEY);
+}
 
 interface ActiveAuthState {
     account: Account | null;
@@ -642,14 +605,10 @@ export class CodexAcpServer {
     private readonly getExitCode: () => number | null;
     private readonly getRecentStderr: () => string;
     private readonly sessionFailureIds: SessionFailureIds;
-    private readonly neutralSessionFailures = new NeutralSessionFailureLedger();
     private availableCommands: CodexCommands;
     private get clientCapabilities() { return this.initializeRequest?.clientCapabilities ?? null; }
     /** The capability choices of the client for tool call and plan reports. */
     private capabilities: ClientCapabilities;
-    private booleanConfigOptionsSupported: boolean;
-    /** Whether the client opted into the client-neutral `session/fork` `_meta.forkPoint`. */
-    private neutralForkPointSupported = false;
     /** Last `authStatus` pushed to the client; used to suppress duplicates. */
     private currentAuthStatus: AuthStatus | null;
     private acpAuthStatus: acp.AuthStatusResponse = {state: "unknown"};
@@ -675,7 +634,7 @@ export class CodexAcpServer {
     private readonly activePrompts: Map<string, ActivePrompt>;
     /** Tail of the per-session turn-start FIFO; see `acquireTurnStartReservation`. */
     private readonly turnStartQueueTail: Map<string, {promise: Promise<void>; settled: boolean}>;
-    /** The `_session/rewind` requests that run, so that a provider restart waits for them. */
+    /** The `session/rewind` and `_session/rewind` requests that run, so that a provider restart waits for them. */
     private readonly sessionRewinds = new Set<Promise<void>>();
     /** Sessions with a rewind in flight, from the turn-start reservation to the end. */
     private readonly rewindingSessions = new Set<string>();
@@ -693,7 +652,6 @@ export class CodexAcpServer {
     private readonly v2PromptKeys = new Map<string, AcpV2PromptKeys>();
     /** A cancelled Codex-initiated turn has no prompt reservation to keep later prompts behind its idle. */
     private readonly stoppingRuntimeTurns = new Map<string, {turnId: string; release(): void}>();
-    private readonly instructionUpdates = new Set<string>();
     private readonly readingSessions = new Set<string>();
     private readonly sessionReadCheckpoints = new Map<string, {
         cursorId: string; metadata: string; tip: string; title: string | null; children: Array<{threadId: string; tip: string}>;
@@ -707,7 +665,11 @@ export class CodexAcpServer {
     private readonly closingSessions: Map<string, {count: number; closedSessions: Set<string>}>;
     private readonly sessionGenerations: Map<string, number>;
     private readonly sessionOpenGenerations: Map<string, {generation: number; existing: boolean}>;
-    private readonly existingSessionOpens = new Map<string, {count: number; unsubscribeGeneration?: number}>();
+    private readonly existingSessionOpens = new Map<string, {
+        count: number;
+        reload?: SessionReloadReason;
+        unsubscribeGeneration?: number;
+    }>();
     /** Counts the opens of a session id, so a rewind sees an open that began after it. */
     private readonly sessionOpenCounts: Map<string, number>;
     private readonly permissionLifecycleContexts: WeakMap<SessionState, PermissionLifecycleContext>;
@@ -726,8 +688,7 @@ export class CodexAcpServer {
      */
     private providerRequests = 0;
     private appliedProviderRequest = 0;
-    private readonly hookReview = new CodexHookReview(() => this.codexAcpClient);
-    /** The `sessionIndex` extension, for AIR or a client-neutral opt-in, see `SessionIndexService.ts`. */
+    /** The AIR `sessionIndex` extension, see `SessionIndexService.ts`. */
     readonly sessionIndex = new SessionIndexService({
         connection: () => this.connection,
         client: () => this.codexAcpClient,
@@ -772,7 +733,6 @@ export class CodexAcpServer {
         this.getRecentStderr = getRecentStderr ?? (() => this.codexProcessState?.stderr ?? "");
         this.sessionFailureIds = new SessionFailureIds(randomUUID());
         this.capabilities = ClientCapabilities.DEFAULT;
-        this.booleanConfigOptionsSupported = false;
         this.currentAuthStatus = null;
         this.availableCommands = this.createAvailableCommands(codexAcpClient);
         this.recovery = this.createRecovery();
@@ -918,7 +878,7 @@ export class CodexAcpServer {
         if (router instanceof StandardSubagentEventRouter) router.suspendCancellation();
         const generation = this.getSessionGeneration(sessionId);
         const check = () => {
-            this.assertInstructionsReady(sessionId);
+            this.assertSessionNotReloading(sessionId);
             if (this.sessionIsClosing(sessionId) || this.getSessionGeneration(sessionId) !== generation) {
                 throw RequestError.invalidRequest(undefined, "Session closed while setup was queued");
             }
@@ -963,10 +923,13 @@ export class CodexAcpServer {
         };
     }
 
-    private async interruptStandardChildren(session: SessionState, requireStopped = false): Promise<void> {
+    private async interruptStandardChildren(
+        session: SessionState,
+        requireStopped = false,
+        includeBackground = this.protocolVersion === 1 || this.sessionIsClosing(session.sessionId),
+    ): Promise<void> {
         if (!(session.subagents instanceof StandardSubagentEventRouter)) return;
         const router = session.subagents;
-        const includeBackground = this.protocolVersion === 1 || this.sessionIsClosing(session.sessionId);
         const turns = router.activeTurns(includeBackground);
         router.cancelInteractions(includeBackground ? undefined : new Set(turns.map(turn => turn.threadId)));
         let failed = false;
@@ -1015,12 +978,7 @@ export class CodexAcpServer {
         this.initializeRequest = params;
         this.capabilities = version === 2 ? ClientCapabilities.fromV2(capabilities) : ClientCapabilities.from(capabilities);
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
-        this.booleanConfigOptionsSupported = version === 2 || clientSupportsBooleanConfigOptions(capabilities);
-        this.neutralForkPointSupported = clientRequestsNeutralForkPoint(capabilities);
-        // The client-neutral session index is an ACP v1 extension.
-        this.sessionIndex.configure(capabilities, {neutral: version === 1});
-        // The hook review is an ACP v1 extension; a v2 connection, also after a renegotiation, has none.
-        this.hookReview.configure(version === 1 ? capabilities?._meta?.["codexHooks"] : undefined, this.capabilities.airClient);
+        this.sessionIndex.configure(capabilities);
         this.observeAppServer(this.codexAcpClient);
         if (this.initializeResponseDelivery === "direct") {
             setImmediate(() => void this.publishAuthStatusRead());
@@ -1143,7 +1101,7 @@ export class CodexAcpServer {
                 AIR_RAW_INPUT_RENDERING_KEY,
                 AIR_PLAN_CONTENT_DELTA_KEY,
                 AIR_CODEX_HOOKS_KEY,
-                ...(this.supportsSessionRewind() ? [AIR_SESSION_REWIND_KEY] : []),
+                ...(this.supportsAirSessionRewind() ? [AIR_SESSION_REWIND_KEY] : []),
                 AIR_MODEL_LIST_KEY,
                 AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
@@ -1157,74 +1115,11 @@ export class CodexAcpServer {
                 AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
             ];
-        const neutralSessionIndex = this.sessionIndex.neutralCapability();
-        const goalCapability = {
-            version: GOAL_EXTENSION_VERSION,
-            controlMethod: GOAL_CONTROL_METHOD,
-            actions: [...GOAL_CONTROL_ACTIONS],
-        };
         return {
-            // The downstream session instruction append is an ACP v1 extension, see `docs/system-prompt-extension.md`.
-            ...(protocolVersion === 1 ? {systemPrompt: SYSTEM_PROMPT_CAPABILITY} : {}),
             steering: {
                 supported: true,
             },
             [SESSION_READ_META_KEY]: sessionReadCapability(),
-            ...(this.capabilities.goal && !this.capabilities.airClient ? {
-                [AIR_GOAL_KEY]: goalCapability,
-            } : {}),
-            ...(this.capabilities.asyncTasks && !this.capabilities.airClient ? {
-                "async-tasks": asyncTaskCapability(),
-            } : {}),
-            ...(this.hookReview.enabled ? {codexHooks: {version: 1, reviewToken: true}} : {}),
-            // The client-neutral fork point, see `docs/air-extensions.md`.
-            ...(this.neutralForkPointSupported ? {
-                [NEUTRAL_FORK_POINT_META_KEY]: neutralForkPointCapability(),
-            } : {}),
-            // The client-neutral session rewind, see `docs/air-extensions.md`. ACP v2 has no `_session/rewind`.
-            ...(protocolVersion === 1 && clientRequestsNeutralSessionRewind(this.clientCapabilities) ? {
-                [NEUTRAL_SESSION_REWIND_META_KEY]: neutralSessionRewindCapability(),
-            } : {}),
-            // The client-neutral diff patch, see `docs/air-extensions.md`. ACP v2 has its own diff patch,
-            // so `ClientCapabilities.fromV2` never selects it.
-            ...(protocolVersion === 1 && this.capabilities.diffPatchFormat === "neutral" ? {
-                [NEUTRAL_DIFF_PATCH_META_KEY]: neutralDiffPatchCapability(),
-            } : {}),
-            // The client-neutral session failure, see `docs/air-extensions.md`. ACP v2 has its own terminal
-            // failure state, so `ClientCapabilities.fromV2` never selects it.
-            ...(protocolVersion === 1 && this.capabilities.sessionFailureFormat === "neutral" ? {
-                [NEUTRAL_SESSION_FAILURE_META_KEY]: neutralSessionFailureCapability(),
-            } : {}),
-            // The client-neutral agent file-change report, see `docs/air-extensions.md`. It is an ACP v1 extension,
-            // so `ClientCapabilities.fromV2` never selects it.
-            ...(protocolVersion === 1 && this.capabilities.agentFileChangeReportFormat === "neutral" ? {
-                [NEUTRAL_AGENT_FILE_CHANGE_REPORT_META_KEY]: neutralAgentFileChangeReportCapability(),
-            } : {}),
-            // The client-neutral presentation contracts, see `docs/air-extensions.md`. `ClientCapabilities.fromV2`
-            // never selects them.
-            ...(this.capabilities.neutralPermissionPresentation ? {
-                [NEUTRAL_PERMISSION_PRESENTATION_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            ...(this.capabilities.neutralQuestionCustomAnswer ? {
-                [NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            ...(this.capabilities.neutralRecommendedConfigValue ? {
-                [NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            ...(this.capabilities.neutralReasoningEfforts ? {
-                [NEUTRAL_REASONING_EFFORTS_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            ...(this.capabilities.neutralCommandPresentation ? {
-                [NEUTRAL_COMMAND_PRESENTATION_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            // Only while the adapter predicts at all: `CODEX_ACP_PROMPT_SUGGESTIONS=false` turns it off.
-            ...(this.capabilities.neutralPromptSuggestions && promptSuggestionsEnabled() ? {
-                [PROMPT_SUGGESTIONS_META_KEY]: neutralPresentationCapability(),
-            } : {}),
-            // The session index for a client that opted in without AIR, see `docs/air-extensions.md`.
-            ...(neutralSessionIndex ? {
-                [NEUTRAL_SESSION_INDEX_META_KEY]: neutralSessionIndex,
-            } : {}),
             ...(this.capabilities.airClient ? {
                 [JETBRAINS_META_KEY]: {
                     [AIR_META_KEY]: {
@@ -1241,9 +1136,9 @@ export class CodexAcpServer {
         };
     }
 
-    async listHooks(cwd: string): Promise<ReviewedCodexHooks> {
+    async listHooks(cwd: string): Promise<HooksListEntry> {
         await this.readyForSessionlessRequest();
-        return await this.runWithProcessCheck(() => this.hookReview.list(cwd));
+        return await this.runWithProcessCheck(() => listCodexHooks(this.codexAcpClient.appServerClient, cwd));
     }
 
     async quotaStatus(afterWrite: (callback: (successful: boolean) => void) => void): Promise<acp.QuotaStatusResponse> {
@@ -1262,21 +1157,12 @@ export class CodexAcpServer {
             knownModelsResponse(await this.codexAcpClient.fetchCodexModels(), params.candidateModels ?? []));
     }
 
-    async trustHooks(cwd: string, hooks: CodexHookIdentity[], reviewToken?: string): Promise<{trusted: boolean}> {
+    async trustHooks(cwd: string, hooks: CodexHookIdentity[]): Promise<{trusted: boolean}> {
         await this.readyForSessionlessRequest();
-        return {trusted: await this.runWithProcessCheck(() => this.hookReview.trust(cwd, hooks, reviewToken))};
+        return {trusted: await this.runWithProcessCheck(() => trustCodexHooks(this.codexAcpClient.appServerClient, cwd, hooks))};
     }
 
     async extMethod(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-        if ((method === GOAL_CONTROL_METHOD || method === LEGACY_GOAL_CONTROL_METHOD)
-            && (params["action"] === "set" || params["action"] === "resume")) {
-            const session = this.sessions.get(params["sessionId"] as string);
-            if (session !== undefined) return this.hookReview.run(session.cwd, params["_meta"], () => this.extMethodReviewed(method, params));
-        }
-        return this.extMethodReviewed(method, params);
-    }
-
-    private async extMethodReviewed(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
         const methodRequest = { method: method, params: params };
         if (!isExtMethodRequest(methodRequest)) {
             return {};
@@ -1295,7 +1181,7 @@ export class CodexAcpServer {
             case SESSION_READ_METHOD:
                 return await this.readSession(parseSessionReadParams(methodRequest.params));
             case SESSION_REWIND_METHOD:
-                return await this.rewindSession(methodRequest.params);
+                return await this.airRewindSession(methodRequest.params);
             case ASYNC_TASK_STOP_METHOD: {
                 if (this.providerUpdate !== null) {
                     await this.waitForProviderUpdate();
@@ -1321,7 +1207,6 @@ export class CodexAcpServer {
                 }
                 const sessionReady = this.ensureSessionReady(sessionState);
                 if (sessionReady) await sessionReady;
-                await this.ensureSessionEventSubscription(sessionState);
                 if ((methodRequest.params.action === "set" || methodRequest.params.action === "resume")
                     && this.rewindingSessions.has(sessionState.sessionId)) {
                     // These can start a turn, and a rewind must not meet one between its checks and `thread/revert`.
@@ -1439,36 +1324,17 @@ export class CodexAcpServer {
             || this.pendingTurnStarts.has(sessionId) || this.turnStartQueueTail.get(sessionId)?.settled === false;
     }
 
-    private async withSystemPromptUpdate<T>(
-        request: {sessionId: string; systemPrompt?: unknown; _meta?: unknown},
-        action: () => Promise<T>,
-    ): Promise<T> {
-        this.assertInstructionsReady(request.sessionId);
-        if (!changesSystemPrompt(request, this.sessions.get(request.sessionId)?.instructions)) return action();
-        const sessionId = request.sessionId;
-        if (this.hasTurnWork(sessionId)) {
-            throw RequestError.invalidParams(undefined, "Cannot change systemPrompt while session work is in progress; retry when idle");
-        }
-        this.instructionUpdates.add(sessionId);
-        try {
-            return await action();
-        } finally {
-            this.instructionUpdates.delete(sessionId);
-        }
-    }
-
-    private restoreExistingSessionTracker(sessionId: string): void {
+    /** A rejected reload lets the tracker registered before resume keep delivering to the original session. */
+    private sessionForFailedOpen(sessionId: string): SessionState | null {
         const session = this.sessions.get(sessionId);
-        if (this.instructionUpdates.has(sessionId) && session && !this.sessionIsClosing(sessionId)) {
-            this.startCodexTurnTracker(sessionId, Promise.resolve(session));
-        } else {
-            this.codexAcpClient.discardSessionSubscription(sessionId);
-        }
+        if (session && this.existingSessionOpens.get(sessionId)?.reload && !this.sessionIsClosing(sessionId)) return session;
+        this.codexAcpClient.discardSessionSubscription(sessionId);
+        return null;
     }
 
-    private assertInstructionsReady(sessionId: string): void {
-        if (this.instructionUpdates.has(sessionId)) {
-            throw RequestError.invalidRequest(undefined, "Session instructions are being updated; retry after session setup");
+    private assertSessionNotReloading(sessionId: string): void {
+        if (this.existingSessionOpens.get(sessionId)?.reload) {
+            throw RequestError.invalidRequest(undefined, "Session is reloading. Retry after session setup");
         }
     }
 
@@ -1488,8 +1354,22 @@ export class CodexAcpServer {
     }
 
     /** A failed load or resume releases its reservation only after other opens have settled. */
-    private async trackExistingSessionOpen<T>(sessionId: string, open: () => Promise<T>): Promise<T> {
+    private async trackExistingSessionOpen<T>(
+        request: WithAcpMcpServers<acp.ResumeSessionRequest>, open: () => Promise<T>,
+    ): Promise<T> {
+        const {sessionId} = request;
+        this.assertSessionNotReloading(sessionId);
+        const previous = this.sessions.get(sessionId);
         const pending = this.existingSessionOpens.get(sessionId) ?? {count: 0};
+        // A server can change its tools even if the client repeats the same declaration.
+        const refreshMcp = request.mcpServers?.length || previous?.mcpServers.length;
+        const reload = changesSystemPrompt(request, previous?.instructions) ? "systemPrompt" : refreshMcp ? "mcpServers" : null;
+        if (reload) {
+            if (pending.count || this.hasTurnWork(sessionId) || previous?.subagents.hasOutstanding()) {
+                throw RequestError.invalidParams(undefined, `Cannot change ${reload} while session work is in progress. Retry when idle`);
+            }
+            pending.reload = reload;
+        }
         pending.count++;
         this.existingSessionOpens.set(sessionId, pending);
         try {
@@ -1599,34 +1479,34 @@ export class CodexAcpServer {
         return generation;
     }
 
+    /** Capture the app-server and event versions just before Codex opens the thread, after any recovery. */
+    private openCodexSession<T extends SessionMetadata>(open: () => Promise<T>) {
+        return this.runWithProcessCheck(async () => ({
+            openGeneration: this.recovery?.generation ?? 0,
+            modelListUpdates: this.modelListUpdates,
+            mcpServerStartupVersion: this.codexAcpClient.getMcpServerStartupVersion(),
+            sessionMetadata: await open(),
+        }));
+    }
+
     async tryCreateSession(
         request: WithAcpMcpServers<acp.NewSessionRequest>
             | WithAcpMcpServers<acp.ResumeSessionRequest>
             | WithAcpMcpServers<acp.ForkSessionRequest>,
         operation: "new" | "resume" | "fork" = "sessionId" in request ? "resume" : "new",
-        onForked?: (metadata: SessionMetadata) => void,
     ): Promise<[SessionId, LegacySessionModelState, SessionModeState]> {
         validateInitialConfigOptions(request.configOptions);
-        clientSystemPromptText(request.systemPrompt);
+        if (operation === "new") clientSystemPromptText(request.systemPrompt);
         const existingSessionRequest = request as WithAcpMcpServers<acp.ResumeSessionRequest> | WithAcpMcpServers<acp.ForkSessionRequest>;
-        const previousInstructions = "sessionId" in request ? this.sessions.get(request.sessionId)?.instructions : undefined;
         const pendingTitle = operation === "resume" ? this.pendingTitleGenerator(existingSessionRequest.sessionId) : null;
         const requestedSessionGeneration = operation === "resume"
             ? await this.beginSessionOpen(existingSessionRequest.sessionId, true)
             : null;
         const knownAccount = await this.checkAuthorization();
         const requestedMcpServers = request.mcpServers ?? [];
-        const readMcpServerStartupVersion = () => requestedMcpServers.length > 0
-            ? this.codexAcpClient.getMcpServerStartupVersion()
-            : null;
-        let mcpServerStartupVersion = readMcpServerStartupVersion();
 
-        let sessionMetadata: SessionMetadata;
+        let opened;
         let resumeSubscribed = false;
-        // The app-server that loads the thread, read in the closure that loads it. A crash after the load makes the
-        // session stale, see AppServerRecovery.
-        let openGeneration = this.recovery?.generation ?? 0;
-        let modelListUpdates = this.modelListUpdates;
         // Registered before `thread/resume` is even sent, so a goal turn Codex auto-starts on the
         // resumed thread can't slip in before a handler exists; see `startCodexTurnTracker`.
         let settleTrackerReady: ((state: SessionState | null) => void) | null = null;
@@ -1639,59 +1519,44 @@ export class CodexAcpServer {
             try {
                 const pendingResume = this.recovery?.settleResume(resumeRequest.sessionId);
                 if (pendingResume) await pendingResume;
-                sessionMetadata = await this.runWithProcessCheck(() => {
-                    openGeneration = this.recovery?.generation ?? 0;
-                    modelListUpdates = this.modelListUpdates;
-                    mcpServerStartupVersion = readMcpServerStartupVersion();
-                    return this.codexAcpClient.resumeSession(resumeRequest, status => {
-                        resumeSubscribed = true;
-                        this.queueResumedForeground(resumeRequest.sessionId, trackerReady, status);
-                    }, previousInstructions, this.liveSessionOptions(this.sessions.get(resumeRequest.sessionId)));
-                });
+                opened = await this.openCodexSession(() => this.codexAcpClient.resumeSession(resumeRequest, status => {
+                    resumeSubscribed = true;
+                    this.queueResumedForeground(resumeRequest.sessionId, trackerReady, status);
+                }, this.sessionRestoreOptions(resumeRequest.sessionId)));
             } catch (err) {
-                settleTrackerReady?.(!resumeSubscribed && this.instructionUpdates.has(resumeRequest.sessionId)
-                    ? this.sessions.get(resumeRequest.sessionId) ?? null : null);
+                settleTrackerReady(resumeSubscribed ? null : this.sessionForFailedOpen(resumeRequest.sessionId));
                 if (resumeSubscribed && requestedSessionGeneration !== null) {
                     await this.cleanupStaleSessionOpen(resumeRequest.sessionId, requestedSessionGeneration);
-                } else {
-                    // A rejected instruction change keeps the original session's event delivery.
-                    this.restoreExistingSessionTracker(resumeRequest.sessionId);
                 }
                 throw err;
             }
         } else if (operation === "fork") {
             const forkRequest = request as WithAcpMcpServers<acp.ForkSessionRequest>;
+            const source = this.sessions.get(forkRequest.sessionId);
             logger.log(`Fork existing session: ${forkRequest.sessionId}...`);
-            sessionMetadata = await this.runWithProcessCheck(() => {
-                openGeneration = this.recovery?.generation ?? 0;
-                modelListUpdates = this.modelListUpdates;
-                mcpServerStartupVersion = readMcpServerStartupVersion();
-                return this.codexAcpClient.forkSession(
-                    forkRequest,
-                    threadId => this.releaseFailedFork(threadId),
-                    threadId => this.sessionIndex.forkCreated(forkRequest.sessionId, threadId),
-                    previousInstructions,
-                    (sessionId, cursorId) => resolveForkTurn(
-                        cursorId, sessionId, this.codexAcpClient.appServerClient, this.turnStartUpdates,
-                    ),
-                );
-            });
-            onForked?.(sessionMetadata);
+            opened = await this.openCodexSession(() => this.codexAcpClient.forkSession(
+                forkRequest,
+                threadId => this.releaseFailedFork(threadId),
+                threadId => this.sessionIndex.forkCreated(forkRequest.sessionId, threadId),
+                source?.instructions,
+                (sessionId, cursorId) => resolveForkTurn(
+                    cursorId, sessionId, this.codexAcpClient.appServerClient, this.turnStartUpdates,
+                ),
+                source?.restoredPermissions ? undefined : source?.agentMode,
+            ));
         } else {
             logger.log(`Create new session...`);
-            sessionMetadata = await this.runWithProcessCheck(() => {
-                openGeneration = this.recovery?.generation ?? 0;
-                modelListUpdates = this.modelListUpdates;
-                mcpServerStartupVersion = readMcpServerStartupVersion();
-                return this.codexAcpClient.newSession(request as WithAcpMcpServers<acp.NewSessionRequest>);
-            });
+            opened = await this.openCodexSession(() => this.codexAcpClient.newSession(request as WithAcpMcpServers<acp.NewSessionRequest>));
         }
 
+        const {sessionMetadata, openGeneration, modelListUpdates, mcpServerStartupVersion} = opened;
         const {sessionId} = sessionMetadata;
         const authProvider = sessionMetadata.modelProvider ?? this.codexAcpClient.getModelProvider();
         let authState: ActiveAuthState;
+        let optionState: SessionOptionState;
         try {
             authState = await this.getAuthStateForProvider(authProvider, knownAccount);
+            optionState = this.createSessionOptionState(sessionMetadata, operation === "resume" ? this.sessions.get(sessionId) : undefined);
         } catch (err) {
             settleTrackerReady?.(null);
             if (resumeSubscribed && requestedSessionGeneration !== null) {
@@ -1705,14 +1570,12 @@ export class CodexAcpServer {
         const sessionGeneration = requestedSessionGeneration ?? await this.beginSessionOpen(sessionId);
         if (!this.sessionOpenCanInstall(sessionId, sessionGeneration)) {
             settleTrackerReady?.(null);
-            resumeSubscribed = false;
             await this.closeStaleSessionOpen(sessionId, sessionGeneration);
         }
-        const sessionMcpServers = this.resolveSessionMcpServers(requestedMcpServers, operation === "resume");
         if (this.initializeResponseDelivery !== "direct" && operation !== "resume") this.clientDelivery.beginSessionSetup(sessionId);
         const sessionState: SessionState = {
             sessionId: sessionId,
-            ...this.createSessionOptionState(sessionMetadata, operation === "resume" ? this.sessions.get(sessionId) : undefined),
+            ...optionState,
             currentTurnId: null,
             interruptTurnId: null,
             codexReportedRunningTurnId: null,
@@ -1735,7 +1598,6 @@ export class CodexAcpServer {
             cwd: request.cwd,
             additionalDirectories: sessionMetadata.additionalDirectories,
             mcpServers: requestedMcpServers,
-            sessionMcpServers: sessionMcpServers,
             goalRevision: 0,
             sessionTitle: sessionMetadata.sessionTitle ?? sessionMetadata.sessionPreviewTitle ?? null,
             sessionTitleSource: sessionMetadata.sessionTitle ? "explicit" : operation === "resume" ? "unknown" : "unset",
@@ -1753,13 +1615,11 @@ export class CodexAcpServer {
         } else {
             this.startCodexTurnTracker(sessionId, Promise.resolve(sessionState));
         }
-        resumeSubscribed = false;
-
         await this.takeModelsAfterOpen(sessionState, modelListUpdates);
         if (request.configOptions?.length) await this.applyInitialConfigOptions(sessionState, request.configOptions);
 
         const canPublishSessionUpdates = operation !== "fork";
-        if (requestedMcpServers.length > 0 && mcpServerStartupVersion !== null) {
+        if (requestedMcpServers.length > 0) {
             const startupWait = this.peer.mcpStartup.begin(sessionId, requestedMcpServers, mcpServerStartupVersion, {
                 publish: canPublishSessionUpdates || this.protocolVersion === 2 || !!sessionMetadata.mcpStartupFailures?.length,
                 awaitTimeoutMs: parseMcpStartupAwaitTimeoutMs(request._meta),
@@ -1931,13 +1791,12 @@ export class CodexAcpServer {
         const existing = this.sessions.get(sessionId)?.asyncTasks;
         if (this.protocolVersion === 2 && existing) return existing;
         return new CodexBackgroundTasks(
-            this.protocolVersion === 1 && this.capabilities.asyncTasks,
+            this.protocolVersion === 1 && clientSupportsAirCapability(this.clientCapabilities, AIR_ASYNC_TASKS_KEY),
             sessionId,
             this.codexAcpClient.appServerClient,
             new ACPSessionConnection(this.connection, sessionId),
             this.protocolVersion === 2,
             this.usesStandardSubagents(),
-            this.capabilities.airClient,
         );
     }
 
@@ -1945,6 +1804,7 @@ export class CodexAcpServer {
         sessionState: SessionState, threadStatus: SessionMetadata["threadStatus"], pendingTitle: TitleGenerator | null,
     ): void {
         const previous = this.sessions.get(sessionState.sessionId);
+        if (previous) this.peer.mcpStartup.close(sessionState.sessionId);
         if (previous?.asyncTasks !== sessionState.asyncTasks) previous?.asyncTasks.clear();
         // The new state holds no suggestion, so the old one must drop its result in flight and clear what it published.
         void previous?.promptSuggestions?.clear();
@@ -2005,14 +1865,13 @@ export class CodexAcpServer {
                     baselineEventHandler = new CodexEventHandler(
                         this.connection,
                         sessionState,
-                        this.capabilities.sessionFailureFormat,
+                        clientSupportsTypedSessionFailures(this.clientCapabilities),
                         this.sessionFailureIds,
                         sessionState.subagents,
                         false,
                         clientSupportsCompaction(this.clientCapabilities),
                         clientSupportsNotices(this.clientCapabilities),
                         this.accountQuota,
-                        this.neutralSessionFailures,
                     );
                 }
                 await this.trackCodexForegroundWork(sessionState, event);
@@ -2061,6 +1920,8 @@ export class CodexAcpServer {
      * Tracks runtime work before prompt insertion, including parallel items that can still progress.
      */
     private async trackCodexForegroundWork(sessionState: SessionState, event: ServerNotification): Promise<void> {
+        // `thread/revert` reloads the thread: it reports `notLoaded`, then `idle`, as before the rewind.
+        if (sessionState.rewinding && event.method === "thread/status/changed" && event.params.threadId === sessionState.sessionId) return;
         const v2 = AcpV2Connection.of(this.connection);
         if (v2 && (event.method === "thread/closed" || event.method === "thread/archived"
             || event.method === "thread/status/changed" && event.params.status.type === "notLoaded")
@@ -2242,20 +2103,7 @@ export class CodexAcpServer {
         return null;
     }
 
-    /**
-     * The downstream `_meta.systemPrompt.append` of an ACP v1 session request, applied as the standard
-     * append-mode `systemPrompt`. ACP v2 has no such alias. See `docs/system-prompt-extension.md`.
-     */
-    private withV1SessionInstructionAppend<T extends object>(params: T): T {
-        return this.protocolVersion === 1 ? withSessionInstructionAppend(params) : params;
-    }
-
     async loadSession(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
-        params = this.withV1SessionInstructionAppend(params);
-        return this.hookReview.run(params.cwd, params._meta, () => this.loadSessionReviewed(params));
-    }
-
-    private async loadSessionReviewed(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
         return this.recovery === null
             ? await this.loadSessionOnce(params)
             : await this.recovery.trackOpen(params.sessionId, () => this.loadSessionOnce(params));
@@ -2536,15 +2384,8 @@ export class CodexAcpServer {
      * Shared by v1 `session/load` and v2 `session/resume` with `replayFrom: {type: "start"}`:
      * reattach, replay retained history as ordinary `session/update`s, then answer.
      */
-    private async loadSessionAndReplayHistory(
-        params: WithAcpMcpServers<acp.LoadSessionRequest>,
-    ): Promise<{
-        sessionId: SessionId;
-        modelState: LegacySessionModelState;
-        modeState: SessionModeState;
-    }> {
-        return this.trackExistingSessionOpen(params.sessionId, () =>
-            this.withSystemPromptUpdate(params, () => this.loadSessionAndReplayHistoryOnce(params)));
+    private loadSessionAndReplayHistory(params: WithAcpMcpServers<acp.LoadSessionRequest>) {
+        return this.trackExistingSessionOpen(params, () => this.loadSessionAndReplayHistoryOnce(params));
     }
 
     private async loadSessionAndReplayHistoryOnce(
@@ -2601,15 +2442,9 @@ export class CodexAcpServer {
     }
 
     async resumeSession(params: WithAcpMcpServers<acp.ResumeSessionRequest>): Promise<LegacyResumeSessionResponse> {
-        params = this.withV1SessionInstructionAppend(params);
-        return this.hookReview.run(params.cwd, params._meta, () => this.resumeSessionReviewed(params));
-    }
-
-    private async resumeSessionReviewed(params: WithAcpMcpServers<acp.ResumeSessionRequest>): Promise<LegacyResumeSessionResponse> {
-        return this.trackExistingSessionOpen(params.sessionId, () =>
-            this.withSystemPromptUpdate(params, async () => this.recovery === null
-                ? await this.resumeSessionOnce(params)
-                : await this.recovery.trackOpen(params.sessionId, () => this.resumeSessionOnce(params))));
+        return this.trackExistingSessionOpen(params, () => this.recovery === null
+            ? this.resumeSessionOnce(params)
+            : this.recovery.trackOpen(params.sessionId, () => this.resumeSessionOnce(params)));
     }
 
     private async resumeSessionOnce(params: WithAcpMcpServers<acp.ResumeSessionRequest>): Promise<LegacyResumeSessionResponse> {
@@ -2717,30 +2552,58 @@ export class CodexAcpServer {
     }
 
     /**
-     * `_session/rewind` (see `SessionRewind.ts`). The sync part decides the refusals before anything awaits,
-     * then takes the turn-start slot: a prompt sent meanwhile waits for the rewind and runs on the cut history.
+     * `session/rewind` (see `SessionRewind.ts`): cancels the foreground work as `session/cancel` does and stops
+     * the background terminals, then cuts. The client gets `session_rewound` before the response.
      */
-    async rewindSession(params: SessionRewindRequest): Promise<SessionRewindResponse> {
-        if (!this.supportsSessionRewind()) throw RequestError.methodNotFound(SESSION_REWIND_METHOD);
+    async rewindSession(params: acp.RewindSessionRequest): Promise<acp.RewindSessionResponse> {
+        if (!clientSupportsRewind(this.clientCapabilities)) throw RequestError.methodNotFound(acp.methods.agent.session.rewind);
+        const response = await this.startSessionRewind(params, true);
+        if (!response.rewound) throw rewindRefusedError(params.sessionId, response.reason);
+        return {};
+    }
+
+    /** `_session/rewind` (see `SessionRewind.ts`): refuses while the session has work, and sends no update. */
+    async airRewindSession(params: SessionRewindRequest): Promise<SessionRewindResponse> {
+        if (!this.supportsAirSessionRewind()) throw RequestError.methodNotFound(SESSION_REWIND_METHOD);
+        return this.startSessionRewind(params, false);
+    }
+
+    /**
+     * The sync part decides what stops the rewind before anything awaits, then takes the turn-start slot: a
+     * prompt sent meanwhile waits for the rewind and runs on the cut history. `standard` is `session/rewind`.
+     */
+    private async startSessionRewind(params: SessionRewindRequest, standard: boolean): Promise<SessionRewindResponse> {
         const {sessionId} = params;
         if (this.isRestrictedChild(sessionId)) {
             throw RequestError.invalidParams(undefined, "Subagent sessions have no cursors to rewind to");
         }
         if (!this.sessions.has(sessionId)) throw sessionNotFoundRequestError(sessionId);
-        const steering = this.steeringQueues.get(sessionId);
-        if (this.hasTurnWork(sessionId) || this.instructionUpdates.has(sessionId) || (steering !== undefined && !steering.isIdle)) {
-            return {rewound: false, reason: "busy"};
+        let cancelling: Promise<void> | null = null;
+        if (standard) {
+            this.assertSessionNotReloading(sessionId);
+            // Its sync part queues the end of a turn that Codex started on its own ahead of the slot below.
+            cancelling = this.cancel({sessionId}, true);
+        } else {
+            const steering = this.steeringQueues.get(sessionId);
+            if (this.hasTurnWork(sessionId) || this.existingSessionOpens.get(sessionId)?.reload || (steering !== undefined && !steering.isIdle)) {
+                return {rewound: false, reason: "busy"};
+            }
         }
         const reservation = this.acquireTurnStartReservation(sessionId);
         // Before any await, so an open that begins while the rewind waits for the app-server is seen too.
         const openCount = this.sessionOpenCounts.get(sessionId);
         this.rewindingSessions.add(sessionId);
         try {
+            if (cancelling !== null) {
+                await cancelling;
+                // A cancelled prompt holds the slot until the client has its `cancelled` stop reason.
+                await reservation.wait;
+            }
             if (this.providerUpdate !== null) await this.waitForProviderUpdate();
             const sessionState = this.sessions.get(sessionId);
             if (!sessionState) throw sessionNotFoundRequestError(sessionId);
             // Registered with no await since the provider update ended, so a later restart waits for it.
-            const rewind = this.runSessionRewind(params, sessionState, openCount);
+            const rewind = this.runSessionRewind(params, sessionState, openCount, standard);
             const settled = rewind.then(() => undefined, () => undefined);
             this.sessionRewinds.add(settled);
             void settled.then(() => this.sessionRewinds.delete(settled));
@@ -2751,7 +2614,7 @@ export class CodexAcpServer {
         }
     }
 
-    private async runSessionRewind(params: SessionRewindRequest, sessionState: SessionState, openCount: number | undefined): Promise<SessionRewindResponse> {
+    private async runSessionRewind(params: SessionRewindRequest, sessionState: SessionState, openCount: number | undefined, standard: boolean): Promise<SessionRewindResponse> {
         const {sessionId} = params;
         const appServer = this.ensureAppServer();
         if (appServer) await appServer;
@@ -2759,7 +2622,7 @@ export class CodexAcpServer {
         if (sessionReady) await sessionReady;
         sessionState.rewinding = true;
         try {
-            return await this.rewindThread(params, sessionState, openCount);
+            return await this.rewindThread(params, sessionState, openCount, standard);
         } finally {
             // Also a refused or failed `thread/revert` reloads the thread: its notifications end before the flag does.
             await this.codexAcpClient.waitForSessionNotifications(sessionId).catch(() => {});
@@ -2767,7 +2630,7 @@ export class CodexAcpServer {
         }
     }
 
-    private async rewindThread(params: SessionRewindRequest, sessionState: SessionState, openCount: number | undefined): Promise<SessionRewindResponse> {
+    private async rewindThread(params: SessionRewindRequest, sessionState: SessionState, openCount: number | undefined, standard: boolean): Promise<SessionRewindResponse> {
         const {sessionId} = params;
         return await this.runWithProcessCheck(() => rewindSession(params, {
             codexClient: this.codexAcpClient.appServerClient,
@@ -2776,6 +2639,19 @@ export class CodexAcpServer {
             isCodexTurnRunning: () => this.isCodexTurnRunning(sessionId),
             hasRunningSubagents: () => sessionState.subagents.hasOutstanding(),
             resolveCursorTurn: cursorId => this.resolveSessionCursorTurn(sessionId, cursorId),
+            ...(standard && {
+                stopBackgroundWork: async () => {
+                    // The children first, also the ones in the background: a subagent's terminals are stopped with the session's.
+                    await this.interruptStandardChildren(sessionState, false, true);
+                    // The router has no event for "no child turn runs". A child that still runs after the wait stops the rewind.
+                    const deadline = Date.now() + SUBAGENT_STOP_TIMEOUT_MS;
+                    while (sessionState.subagents.hasOutstanding() && Date.now() < deadline) {
+                        await new Promise(resolve => setTimeout(resolve, SUBAGENT_STOP_POLL_MS));
+                    }
+                    await this.codexAcpClient.stopBackgroundTerminals(sessionId);
+                    await sessionState.asyncTasks.finishAll("stopped");
+                },
+            }),
             assertSessionHeld: () => {
                 // A same-id open that began since keeps its `thread/resume` in flight before it installs its state.
                 if (this.sessions.get(sessionId) !== sessionState || this.sessionIsClosing(sessionId)
@@ -2787,10 +2663,18 @@ export class CodexAcpServer {
                 // A same-id `session/load` during the revert replaced the session: its records are not ours to rewrite.
                 if (this.sessions.get(sessionId) !== sessionState) return;
                 // The client drops the entities after the cut, and the prediction was for the dropped turns.
-                this.clientDelivery.entities.rewind(sessionId, cursorId);
+                const keptCursors = this.clientDelivery.entities.rewind(sessionId, cursorId);
                 // The turn that ended last is cut. The end cursor that the client keeps lies at the cut.
                 sessionState.lastEndedTurnId = null;
                 await sessionState.promptSuggestions?.clear();
+                // `_session/rewind` sends neither: its client may not know a `cursor_update` without capabilities.
+                if (!standard) return;
+                const session = new ACPSessionConnection(this.connection, sessionId);
+                await session.update({sessionUpdate: "session_rewound", cursorId});
+                // The client does not drop these with the cut, and Codex no longer has their turns.
+                for (const kept of keptCursors) {
+                    await this.publishCursor(session, {sessionUpdate: "cursor_update", cursorId: kept, capabilities: null});
+                }
             },
         }));
     }
@@ -2799,14 +2683,9 @@ export class CodexAcpServer {
         if (params.cursorId != null && this.isRestrictedChild(params.sessionId)) {
             throw RequestError.invalidParams(undefined, "Subagent sessions have no cursors to fork at");
         }
-        params = this.withV1SessionInstructionAppend(params);
         clientSystemPromptText(params.systemPrompt);
-        if (hasNeutralForkPoint(params._meta) && !this.neutralForkPointSupported) {
-            throw forkPointNotNegotiatedError();
-        }
-        this.assertInstructionsReady(params.sessionId);
-        return this.hookReview.run(params.cwd, params._meta,
-            () => this.sessionIndex.forking(params.sessionId, () => this.createFork(params)));
+        this.assertSessionNotReloading(params.sessionId);
+        return this.sessionIndex.forking(params.sessionId, () => this.createFork(params));
     }
 
     private async createFork(params: WithAcpMcpServers<acp.ForkSessionRequest>): Promise<acp.ForkSessionResponse> {
@@ -2817,16 +2696,12 @@ export class CodexAcpServer {
         if (appServer) await appServer;
         logger.log("Forking session...", {sessionId: params.sessionId});
         try {
-            let forkPoint: SessionMetadata["forkPoint"];
-            const [sessionId, , modeState] = await this.tryCreateSession(params, "fork", metadata => {
-                forkPoint = metadata.forkPoint;
-            });
+            const [sessionId, , modeState] = await this.tryCreateSession(params, "fork");
             logger.log("Session forked", {sourceSessionId: params.sessionId, sessionId});
             return {
                 sessionId,
                 modes: modeState,
                 ...this.createSessionConfigOptionsResponse(this.getSessionState(sessionId)),
-                ...(forkPoint ? {_meta: {[NEUTRAL_FORK_POINT_META_KEY]: forkPoint}} : {}),
             };
         } catch (e) {
             const error = e instanceof Error ? e : new Error(String(e));
@@ -2838,11 +2713,10 @@ export class CodexAcpServer {
     async forkSessionV2(params: acpV2.ForkSessionRequest): Promise<acpV2.ForkSessionResponse> {
         const {systemPrompt, configOptions, ...rest} = params;
         const request = {...rest, systemPrompt: toV1SystemPrompt(systemPrompt), ...toV1InitialConfigOptions(configOptions)};
-        const {sessionId, _meta} = await this.forkSession(request);
+        const {sessionId} = await this.forkSession(request);
         return {
             sessionId,
             ...this.createSessionSetupResponseV2(this.getSessionState(sessionId)),
-            ...(_meta ? {_meta} : {}),
         };
     }
 
@@ -2997,11 +2871,21 @@ export class CodexAcpServer {
         return this.sessionOpenGenerations.get(sessionId)?.generation === this.getSessionGeneration(sessionId);
     }
 
+    private sessionRestoreOptions(sessionId: string) {
+        const previous = this.sessions.get(sessionId);
+        return {
+            instructions: previous?.instructions,
+            live: this.liveSessionOptions(previous),
+            reload: this.existingSessionOpens.get(sessionId)?.reload,
+        };
+    }
+
     private liveSessionOptions(previous: SessionState | undefined) {
         return previous && (this.recovery === null || this.recovery.sessionIsLive(previous)) ? {
             collaborationMode: previous.collaborationMode,
             currentServiceTier: previous.speedTier,
-            activePermissionProfileId: previous.agentMode.permissionProfileId,
+            activePermissionProfileId: previous.agentMode.codexProfileId,
+            ...(previous.restoredPermissions && {restoredPermissions: previous.restoredPermissions}),
         } : undefined;
     }
 
@@ -3029,18 +2913,13 @@ export class CodexAcpServer {
         const {configOptions} = await this.sessionOptions(params);
         return {
             ...(configOptions && {configOptions: toV2ConfigOptions(configOptions)}),
-            availableCommands: toV2AvailableCommands(this.availableCommands.getBuiltinCommands(this.capabilities)),
+            availableCommands: toV2AvailableCommands(this.availableCommands.getBuiltinCommands(this.capabilities.airClient)),
         };
     }
 
     async newSession(
         params: WithAcpMcpServers<acp.NewSessionRequest>,
     ): Promise<LegacyNewSessionResponse> {
-        params = this.withV1SessionInstructionAppend(params);
-        return this.hookReview.run(params.cwd, params._meta, () => this.newSessionReviewed(params));
-    }
-
-    private async newSessionReviewed(params: WithAcpMcpServers<acp.NewSessionRequest>): Promise<LegacyNewSessionResponse> {
         if (this.providerUpdate !== null) {
             await this.waitForProviderUpdate();
         }
@@ -3106,7 +2985,6 @@ export class CodexAcpServer {
         const appServer = this.ensureAppServer();
         if (appServer) await withRequestCancellation(appServer, signal);
         const elicitationRequester = this.createUrlElicitationRequester(requestId, signal);
-        this.hookReview.invalidate();
         try {
             const isAuthenticated = await this.runWithProcessCheck(() => this.codexAcpClient.authenticate(_params, elicitationRequester, signal));
             throwIfRequestCancelled(signal);
@@ -3123,8 +3001,6 @@ export class CodexAcpServer {
             return { };
         } finally {
             await elicitationRequester?.completeElicitation().catch(() => {});
-            // A list may have completed while login waited for its completion/cancellation notification.
-            this.hookReview.invalidate();
         }
     }
 
@@ -3222,7 +3098,6 @@ export class CodexAcpServer {
             });
         }
         this.codexAcpClient.setProvider(gatewayConfig);
-        this.hookReview.invalidate();
         // The restarted app-server takes the listing too and does not list the models again.
         await this.enqueueProviderUpdate((client) => client.setProvider(gatewayConfig), inPlace);
         return { };
@@ -3253,7 +3128,6 @@ export class CodexAcpServer {
 
     async disableProvider(params: acp.DisableProviderRequest): Promise<acp.DisableProviderResponse> {
         this.codexAcpClient.disableProvider(params);
-        if (params.providerId === OPENAI_PROVIDER_ID) this.hookReview.invalidate();
         if (params.providerId !== OPENAI_PROVIDER_ID) {
             return { };
         }
@@ -3310,7 +3184,6 @@ export class CodexAcpServer {
                 throw new Error("Cannot restart Codex app-server before ACP initialization");
             }
             await replacement.initialize(this.initializeRequest);
-            this.hookReview.bind(replacement);
             this.codexAcpClient = replacement;
             this.observeAppServer(replacement);
             this.availableCommands = this.createAvailableCommands(replacement);
@@ -3350,7 +3223,6 @@ export class CodexAcpServer {
                     // The new app-server died: the next use of each session resumes it in the restarted one.
                     break;
                 }
-                if (this.hookReview.enabled) continue;
                 // Registered before `resumeSession`, so a goal turn Codex auto-starts within a
                 // few ms of `thread/resume`'s response can't slip past an empty subscription
                 // registry on the new client (10(f1) `startCodexTurnTracker`).
@@ -3361,13 +3233,11 @@ export class CodexAcpServer {
                         sessionId: session.sessionId,
                         cwd: session.cwd,
                         additionalDirectories: session.additionalDirectories,
-                        mcpServers: session.mcpServers ?? [],
+                        mcpServers: session.mcpServers,
                     };
                     let resumed: SessionMetadata | null = null;
                     const resume = async (onSubscribed?: () => void) => {
-                        resumed = onSubscribed === undefined
-                            ? await replacement.resumeSession(request, undefined, session.instructions)
-                            : await replacement.resumeSession(request, onSubscribed, session.instructions);
+                        resumed = await replacement.resumeSession(request, onSubscribed, {instructions: session.instructions});
                         return resumed;
                     };
                     await (this.recovery?.resumeForReplacement(session, replacementGeneration, replacement, resume) ?? resume());
@@ -3507,9 +3377,7 @@ export class CodexAcpServer {
             currentClient: () => this.codexAcpClient,
             createClient: (connection) => {
                 this.captureStderr();
-                const client = this.codexAcpClient.withAppServer(new CodexAppServerClient(connection.connection));
-                this.hookReview.bind(client);
-                return client;
+                return this.codexAcpClient.withAppServer(new CodexAppServerClient(connection.connection));
             },
             handshake: (client) => this.initializeRequest !== null && this.codexAcpClient.initialized
                 ? client.initialize(this.initializeRequest)
@@ -3540,8 +3408,8 @@ export class CodexAcpServer {
                     sessionId: session.sessionId,
                     cwd: session.cwd,
                     additionalDirectories: session.additionalDirectories,
-                    mcpServers: session.mcpServers ?? [],
-                }, onSubscribed, session.instructions);
+                    mcpServers: session.mcpServers,
+                }, onSubscribed, {instructions: session.instructions});
                 // A session the provider restart failed to resume gets the models of the routing here.
                 await this.applySessionModels(session, client, metadata.models);
                 return {collaborationMode: metadata.collaborationMode};
@@ -3564,7 +3432,6 @@ export class CodexAcpServer {
         client.adoptRoutingFrom(this.codexAcpClient);
         this.codexAcpClient = client;
         this.sessionReadCheckpoints.clear();
-        this.hookReview.bind(client);
         this.observeAppServer(client);
         this.availableCommands = this.createAvailableCommands(client);
         for (const session of this.sessions.values()) {
@@ -3769,7 +3636,7 @@ export class CodexAcpServer {
     async setSessionMode(
         _params: acp.SetSessionModeRequest,
     ): Promise<acp.SetSessionModeResponse> {
-        this.assertInstructionsReady(_params.sessionId);
+        this.assertSessionNotReloading(_params.sessionId);
         logger.log("Set session mode requested", {
             sessionId: _params.sessionId,
             modeId: _params.modeId
@@ -3785,7 +3652,7 @@ export class CodexAcpServer {
     }
 
     async setSessionConfigOption(params: acp.SetSessionConfigOptionRequest): Promise<acp.SetSessionConfigOptionResponse> {
-        this.assertInstructionsReady(params.sessionId);
+        this.assertSessionNotReloading(params.sessionId);
         logger.log("Set session config option requested", {
             sessionId: params.sessionId,
             configId: params.configId,
@@ -3856,11 +3723,8 @@ export class CodexAcpServer {
 
     private changeLocalConfigOption(state: SessionOptionState, params: acp.InitialSessionConfigOption, preferredEffort?: string): void {
         switch (params.configId) {
-            case FAST_MODE_CONFIG_ID:
-                this.applySpeedChange(state, "fast", params);
-                break;
-            case ULTRAFAST_MODE_CONFIG_ID:
-                this.applySpeedChange(state, "ultrafast", params);
+            case SPEED_CONFIG_ID:
+                this.applySpeedChange(state, params);
                 break;
             case MODE_CONFIG_ID:
                 this.applyModeChange(state, this.stringConfigValue(params));
@@ -3890,13 +3754,12 @@ export class CodexAcpServer {
         }
     }
 
-    private applySpeedChange(sessionState: SessionOptionState, tier: SpeedTier, params: acp.InitialSessionConfigOption): void {
-        const value = params.value;
-        if (typeof value !== "boolean" && value !== FAST_MODE_ON && value !== FAST_MODE_OFF) {
+    private applySpeedChange(sessionState: SessionOptionState, params: acp.InitialSessionConfigOption): void {
+        const speedTier = parseSpeedValue(params.value);
+        if (speedTier === undefined) {
             throw RequestError.invalidParams();
         }
-        const enabled = value === true || value === FAST_MODE_ON;
-        sessionState.speedTier = changeSpeedTier(sessionState.speedTier, tier, enabled);
+        sessionState.speedTier = speedTier;
     }
 
     private stringConfigValue(params: acp.InitialSessionConfigOption): string {
@@ -3912,6 +3775,7 @@ export class CodexAcpServer {
             throw RequestError.invalidParams();
         }
         sessionState.agentMode = newMode;
+        delete sessionState.restoredPermissions;
     }
 
     private async applyCollaborationModeChange(sessionState: SessionState, value: string): Promise<void> {
@@ -4015,7 +3879,7 @@ export class CodexAcpServer {
     }
 
     async unstable_setSessionModel(params: LegacySetSessionModelRequest): Promise<LegacySetSessionModelResponse> {
-        this.assertInstructionsReady(params.sessionId);
+        this.assertSessionNotReloading(params.sessionId);
         logger.log("Set session model requested", {
             sessionId: params.sessionId,
             modelId: params.modelId
@@ -4082,7 +3946,7 @@ export class CodexAcpServer {
      *     {@link performSteeringRequest}.
      */
     async executeOrQueueSteeringRequest(params: SessionSteerRequest, insertion?: V2SteeringPrompt): Promise<SessionSteeringResponse> {
-        this.assertInstructionsReady(params.sessionId);
+        this.assertSessionNotReloading(params.sessionId);
         const reservation = insertion === undefined && params._meta?.steering?.idleBehavior !== "promptRequired"
             ? this.acquireTurnStartReservation(params.sessionId) : undefined;
         const queue = this.getSteeringQueue(params.sessionId);
@@ -4271,100 +4135,6 @@ export class CodexAcpServer {
         return {outcome: "startedNewTurn"};
     }
 
-    /**
-     * Subscribes a session that has not run a prompt yet to its app-server notifications.
-     *
-     * A prompt subscribes the thread and its handler keeps forwarding session-scoped
-     * notifications after the prompt ends. Before the first prompt nothing is subscribed, so
-     * goal control would drop the goal update and the goal turn app-server starts for it.
-     * The next prompt replaces this handler.
-     *
-     * Upstream's baseline turn tracker covers a session from its open until the first prompt, but it
-     * denies every approval and is not made again when a crashed app-server is restarted. This
-     * subscription forwards approvals and elicitations to the client and is made again on the
-     * installed client; it keeps the tracker's turn tracking.
-     *
-     * The subscription belongs to the client of one app-server. After a crash restart or a
-     * provider restart, the session is resumed in a new app-server whose client has no
-     * subscription, so it is made again on the installed client. Like a prompt, its
-     * permission requests and elicitations end when that app-server is gone.
-     */
-    private ensureSessionEventSubscription(sessionState: SessionState): Promise<void> {
-        const client = this.codexAcpClient;
-        if (sessionState.eventSubscription?.client !== client) {
-            const generation = this.recovery?.generation ?? 0;
-            const ready = this.subscribeSessionEvents(sessionState, client, generation);
-            const subscription = {client, ready};
-            sessionState.eventSubscription = subscription;
-            // A failed subscription is made again by the next goal control request.
-            ready.catch(() => {
-                if (sessionState.eventSubscription === subscription) {
-                    delete sessionState.eventSubscription;
-                }
-            });
-        }
-        return sessionState.eventSubscription.ready;
-    }
-
-    private async subscribeSessionEvents(
-        sessionState: SessionState,
-        client: CodexAcpClient,
-        generation: number,
-    ): Promise<void> {
-        const eventHandler = new CodexEventHandler(
-            this.connection,
-            sessionState,
-            this.capabilities.sessionFailureFormat,
-            this.sessionFailureIds,
-            sessionState.subagents,
-            false,
-            clientSupportsCompaction(this.clientCapabilities),
-            clientSupportsNotices(this.clientCapabilities),
-            undefined,
-            this.neutralSessionFailures,
-        );
-        const permissionContext = this.permissionLifecycleContext(sessionState).beginPrompt();
-        const toolCallRenderer = new AcpToolCallRenderer(this.capabilities);
-        const appServerLost = new AbortController();
-        const interactionConnection = this.recovery === null
-            ? this.connection
-            : lossAwareConnection(this.connection, appServerLost.signal);
-        this.recovery?.onGenerationLost(generation, () => appServerLost.abort());
-        const signal = appServerLost.signal;
-        const approvalHandler = new CodexApprovalHandler(interactionConnection, permissionContext, signal, toolCallRenderer);
-        const elicitationHandler = new CodexElicitationHandler(
-            interactionConnection,
-            permissionContext,
-            this.clientCapabilities,
-            signal,
-            toolCallRenderer,
-        );
-        const observeInteraction = async (event: ServerNotification): Promise<void> => {
-            const threadId = (event.params as {threadId?: unknown}).threadId;
-            if (sessionState.subagents instanceof StandardSubagentEventRouter
-                && typeof threadId === "string" && threadId !== sessionState.sessionId) return;
-            permissionContext.handleNotification(event);
-        };
-        await client.subscribeToSessionEvents(sessionState.sessionId,
-            async (event) => {
-                // This subscription replaces the baseline turn tracker (`startCodexTurnTracker`) of a
-                // session no prompt has subscribed yet, so it keeps tracking Codex-started turns too.
-                await this.trackCodexForegroundWork(sessionState, event);
-                await this.trackSteerLanding(sessionState, event);
-                this.handleSkillsChanged(sessionState, event);
-                await observeInteraction(event);
-                await eventHandler.handleSessionScopedNotification(event);
-                await this.trackCodexTurnCompletion(sessionState, event, eventHandler);
-            },
-            this.routeChildApprovals(approvalHandler),
-            this.routeChildElicitations(elicitationHandler),
-            this.subagentProtocol,
-            observeInteraction,
-            childThreadId => eventHandler.waitForNativeSubagentSession(childThreadId),
-            (childId, itemId, request, turnId) => sessionState.subagents.withUserAction?.(childId, itemId, request, turnId) ?? request(),
-            event => this.observeSubagentWorkEnd(sessionState.sessionId, event));
-    }
-
     private async startNewTurnFromExternalPrompt(
         params: acp.PromptRequest,
         source: string,
@@ -4483,8 +4253,9 @@ export class CodexAcpServer {
         return {
             sessionId: sessionId,
             prompt: prompt as acp.ContentBlock[],
-            // The whole validated `_meta`: a turn the steer starts continues its hook review.
-            ...(meta === undefined ? {} : {_meta: meta as Exclude<SessionSteerRequest["_meta"], undefined>}),
+            ...(idleBehavior === "promptRequired" ? {
+                _meta: {steering: {idleBehavior}},
+            } : {}),
         };
     }
 
@@ -4497,7 +4268,7 @@ export class CodexAcpServer {
             availableModels: metadata.models,
             supportedReasoningEfforts: model?.supportedReasoningEfforts ?? [],
             supportedInputModalities: model?.inputModalities ?? ["text", "image"],
-            agentMode: AgentMode.getInitialAgentMode(availableAgentModes, metadata.activePermissionProfileId),
+            ...AgentMode.initialSelection(availableAgentModes, metadata.activePermissionProfileId, metadata.restoredPermissions),
             availableAgentModes,
             collaborationMode: metadata.collaborationMode,
             speedTier: speedTierFromServiceTier(metadata.currentServiceTier),
@@ -4510,8 +4281,7 @@ export class CodexAcpServer {
             const selections: acp.InitialSessionConfigOption[] = [
                 {configId: MODEL_CONFIG_ID, value: model},
                 {configId: REASONING_EFFORT_CONFIG_ID, value: effort},
-                {configId: FAST_MODE_CONFIG_ID, type: "boolean", value: previous.speedTier === "fast"},
-                {configId: ULTRAFAST_MODE_CONFIG_ID, type: "boolean", value: previous.speedTier === "ultrafast"},
+                {configId: SPEED_CONFIG_ID, value: previous.speedTier ?? SPEED_OFF},
                 {configId: MODE_CONFIG_ID, value: previous.agentMode.id},
             ];
             for (const entry of selections) {
@@ -4529,11 +4299,10 @@ export class CodexAcpServer {
 
     private createSessionConfigOptions(sessionState: SessionOptionState): Array<acp.SessionConfigOption> {
         const currentModelId = ModelId.fromString(sessionState.currentModelId);
-        const records = {
-            air: clientSupportsAirCapability(this.clientCapabilities, AIR_RECOMMENDED_CONFIG_VALUE_KEY),
-            neutral: this.capabilities.neutralRecommendedConfigValue,
-        };
-        const useRecommendedValue = records.air || records.neutral;
+        const useRecommendedValue = clientSupportsAirCapability(
+            this.clientCapabilities,
+            AIR_RECOMMENDED_CONFIG_VALUE_KEY,
+        );
         const currentModel = this.findCurrentModel(sessionState.availableModels, sessionState.currentModelId);
         const recommendedModelId = useRecommendedValue
             ? sessionState.availableModels.find(model => model.isDefault)?.id
@@ -4545,11 +4314,7 @@ export class CodexAcpServer {
                 sessionState.availableModels,
                 currentModelId.model,
                 recommendedModelId,
-                // An AIR client keeps the AIR form.
-                isAirClient(this.clientCapabilities)
-                    ? "air"
-                    : this.capabilities.neutralReasoningEfforts ? "neutral" : null,
-                records,
+                isAirClient(this.clientCapabilities),
             ));
         }
         if (sessionState.supportedReasoningEfforts.length > 0) {
@@ -4558,23 +4323,12 @@ export class CodexAcpServer {
                     sessionState.supportedReasoningEfforts,
                     currentModelId.effort,
                     useRecommendedValue ? currentModel?.defaultReasoningEffort : undefined,
-                    records,
                 ),
             );
         }
-        const speedTiers = sessionState.currentModelSpeedTiers;
-        if (speedTiers.fast) {
-            configOptions.push(createFastModeConfigOption(
-                sessionState.speedTier === "fast",
-                this.booleanConfigOptionsSupported,
-            ));
-        }
-        if (speedTiers.ultrafast) {
-            configOptions.push(createUltrafastModeConfigOption(
-                sessionState.speedTier === "ultrafast",
-                speedTiers.ultrafast,
-                this.booleanConfigOptionsSupported,
-            ));
+        const speedOption = createSpeedConfigOption(sessionState.speedTier, sessionState.currentModelSpeedTiers);
+        if (speedOption !== null) {
+            configOptions.push(speedOption);
         }
         configOptions.push(
             sessionState.agentMode.toConfigOption(
@@ -4710,7 +4464,7 @@ export class CodexAcpServer {
         }
         sessionState.currentGoal = snapshot;
         await publishGoalSessionInfo(new ACPSessionConnection(this.connection, sessionState.sessionId),
-            snapshot, sessionState.clientCapabilities);
+            snapshot, sessionState.clientCapabilities.airClient);
     }
 
     /** The models of a root session, for the configuration of its native subagent sessions. */
@@ -4765,8 +4519,6 @@ export class CodexAcpServer {
         settleTrackerReady: (state: SessionState | null) => void;
     }> {
         validateInitialConfigOptions(request.configOptions);
-        clientSystemPromptText(request.systemPrompt);
-        const previousInstructions = this.sessions.get(request.sessionId)?.instructions;
         const pendingTitle = this.pendingTitleGenerator(request.sessionId);
         const requestedSessionGeneration = await this.beginSessionOpen(request.sessionId, true);
         const loadStartedAt = performance.now();
@@ -4781,35 +4533,22 @@ export class CodexAcpServer {
         // The load awaits the result below. This stops an unhandled rejection while `thread/resume` runs.
         authorization.catch(() => {});
         const requestedMcpServers = request.mcpServers ?? [];
-        const readMcpServerStartupVersion = () => requestedMcpServers.length > 0
-            ? this.codexAcpClient.getMcpServerStartupVersion()
-            : null;
-        let mcpServerStartupVersion = readMcpServerStartupVersion();
 
         logger.log(`Load existing session: ${request.sessionId}...`);
         let subscribed = false;
         // Registered before `thread/resume` is even sent; see `startCodexTurnTracker`.
         const [trackerReady, settleTrackerReady] = createDeferred<SessionState | null>();
         this.startCodexTurnTracker(request.sessionId, trackerReady);
-        let sessionMetadata: SessionMetadataWithThread;
+        let opened;
         let knownAccount: KnownAccount | "pending";
-        // The app-server that loads the thread, read in the closure that loads it. A crash after the load makes the
-        // session stale, see AppServerRecovery.
-        let openGeneration = this.recovery?.generation ?? 0;
-        let modelListUpdates = this.modelListUpdates;
         try {
             try {
                 const pendingResume = this.recovery?.settleResume(request.sessionId);
                 if (pendingResume) await pendingResume;
-                sessionMetadata = await this.runWithProcessCheck(() => {
-                    openGeneration = this.recovery?.generation ?? 0;
-                    modelListUpdates = this.modelListUpdates;
-                    mcpServerStartupVersion = readMcpServerStartupVersion();
-                    return this.codexAcpClient.loadSession(request, status => {
-                        subscribed = true;
-                        this.queueResumedForeground(request.sessionId, trackerReady, status);
-                    }, previousInstructions, this.liveSessionOptions(this.sessions.get(request.sessionId)));
-                });
+                opened = await this.openCodexSession(() => this.codexAcpClient.loadSession(request, status => {
+                    subscribed = true;
+                    this.queueResumedForeground(request.sessionId, trackerReady, status);
+                }, this.sessionRestoreOptions(request.sessionId)));
             } catch (err) {
                 // An auth error that is known within the grace time comes first, as it did when the check ran
                 // before `thread/resume`. A read that is still pending does not hold back the resume error.
@@ -4818,22 +4557,21 @@ export class CodexAcpServer {
             }
             knownAccount = await settledWithin(authorization, graceLeftMs());
         } catch (err) {
-            settleTrackerReady(!subscribed && this.instructionUpdates.has(request.sessionId)
-                ? this.sessions.get(request.sessionId) ?? null : null);
+            settleTrackerReady(subscribed ? null : this.sessionForFailedOpen(request.sessionId));
             if (subscribed) {
                 await this.cleanupStaleSessionOpen(request.sessionId, requestedSessionGeneration);
-            } else {
-                // A rejected instruction change keeps the original session's event delivery.
-                this.restoreExistingSessionTracker(request.sessionId);
             }
             throw err;
         }
 
+        const {sessionMetadata, openGeneration, modelListUpdates, mcpServerStartupVersion} = opened;
         const {sessionId, thread} = sessionMetadata;
         const authProvider = sessionMetadata.modelProvider ?? this.codexAcpClient.getModelProvider();
         let authState: ActiveAuthState;
+        let optionState: SessionOptionState;
         try {
             authState = await this.getAuthStateForProvider(authProvider, knownAccount === "pending" ? "unavailable" : knownAccount);
+            optionState = this.createSessionOptionState(sessionMetadata, this.sessions.get(sessionId));
         } catch (err) {
             settleTrackerReady(null);
             if (subscribed) {
@@ -4843,14 +4581,12 @@ export class CodexAcpServer {
         }
         if (!this.sessionOpenCanInstall(sessionId, requestedSessionGeneration)) {
             settleTrackerReady(null);
-            subscribed = false;
             await this.closeStaleSessionOpen(sessionId, requestedSessionGeneration);
         }
-        const sessionMcpServers = this.resolveSessionMcpServers(requestedMcpServers, true);
         const savedTitle = normalizeSessionTitle(thread.name);
         const sessionState: SessionState = {
             sessionId: sessionId,
-            ...this.createSessionOptionState(sessionMetadata, this.sessions.get(sessionId)),
+            ...optionState,
             currentTurnId: null,
             interruptTurnId: null,
             codexReportedRunningTurnId: null,
@@ -4873,7 +4609,6 @@ export class CodexAcpServer {
             cwd: request.cwd,
             additionalDirectories: sessionMetadata.additionalDirectories,
             mcpServers: requestedMcpServers,
-            sessionMcpServers: sessionMcpServers,
             goalRevision: 0,
             sessionTitle: savedTitle,
             sessionTitleSource: savedTitle === null ? "unset" : "explicit",
@@ -4889,12 +4624,10 @@ export class CodexAcpServer {
         if (knownAccount === "pending") {
             this.applyLateAccountRead(sessionState, authorization, authStatusVersionAtStart);
         }
-        subscribed = false;
-
         await this.takeModelsAfterOpen(sessionState, modelListUpdates);
         if (request.configOptions?.length) await this.applyInitialConfigOptions(sessionState, request.configOptions, settleTrackerReady);
 
-        if (requestedMcpServers.length > 0 && mcpServerStartupVersion !== null) {
+        if (requestedMcpServers.length > 0) {
             this.peer.mcpStartup.begin(sessionId, requestedMcpServers, mcpServerStartupVersion, {
                 publish: true,
                 skippedServers: sessionMetadata.skippedMcpServers,
@@ -5343,13 +5076,13 @@ export class CodexAcpServer {
     }
 
     private createPromptSuggestions(sessionState: SessionState): PromptSuggestionGenerator | undefined {
-        if (!sessionState.clientCapabilities.predictsPrompts || !promptSuggestionsEnabled()) return undefined;
+        if (!sessionState.clientCapabilities.airClient || !promptSuggestionsEnabled()) return undefined;
         return new PromptSuggestionGenerator(
             this.codexAcpClient.appServerClient,
-            async (text, requestId) => {
+            async text => {
                 await new ACPSessionConnection(this.connection, sessionState.sessionId).update({
                     sessionUpdate: "session_info_update",
-                    _meta: promptSuggestionsMeta(text, requestId),
+                    _meta: promptSuggestionsMeta(text),
                 });
             },
         );
@@ -5372,7 +5105,6 @@ export class CodexAcpServer {
 
     private async publishAgentFileChangeReport(
         sessionState: SessionState,
-        format: Exclude<AgentFileChangeReportFormat, "none">,
         turnId: string | null,
         request: AgentFileChangeReportRequest,
         unavailableReason: AgentFileChangeReportUnavailableReason,
@@ -5398,9 +5130,7 @@ export class CodexAcpServer {
         }
         try {
             const session = new ACPSessionConnection(this.connection, sessionState.sessionId);
-            // AIR composes its namespace on ACP v2; the client-neutral opt-in (ACP v1 only) gets its own key.
-            if (format === "air") await publishAirSessionMetadata(session, AIR_AGENT_FILE_CHANGE_REPORT_KEY, report);
-            else await session.update({sessionUpdate: "session_info_update", _meta: agentFileChangeReportMeta(format, report)});
+            await publishAirSessionMetadata(session, AIR_AGENT_FILE_CHANGE_REPORT_KEY, report);
         } catch (error) {
             logger.error("Failed to publish agent file-change report", error);
         }
@@ -5420,17 +5150,15 @@ export class CodexAcpServer {
         }
     }
 
-    /** Whether the v1 client knows `_session/rewind`: AIR that declared `sessionRewind`, or a client of the client-neutral form. */
-    private supportsSessionRewind(): boolean {
-        return this.protocolVersion === 1 && (
-            clientSupportsAirCapability(this.clientCapabilities, AIR_SESSION_REWIND_KEY)
-            || clientRequestsNeutralSessionRewind(this.clientCapabilities)
-        );
+    /** Whether the client is AIR on v1 and declared `sessionRewind`: only it knows `_session/rewind`. */
+    private supportsAirSessionRewind(): boolean {
+        return this.protocolVersion === 1 && clientSupportsAirCapability(this.clientCapabilities, AIR_SESSION_REWIND_KEY);
     }
 
-    /** The cursor as the client gets it: with `rewind` where `_session/rewind` can act. */
+    /** The cursor as the client gets it: with `rewind` where `session/rewind` or `_session/rewind` can act. */
     private cursorForClient(cursor: CursorUpdate, sessionState: Pick<HistoryReplayState, "rewindable">): CursorUpdate {
-        return sessionState.rewindable && this.supportsSessionRewind() ? withRewindCapability(cursor) : cursor;
+        return sessionState.rewindable && (clientSupportsRewind(this.clientCapabilities) || this.supportsAirSessionRewind())
+            ? withRewindCapability(cursor) : cursor;
     }
 
     /** A cursor is only for a client that can take it. A failure to send it must not fail the prompt. */
@@ -5675,26 +5403,6 @@ export class CodexAcpServer {
         const context = new PermissionLifecycleContext(sessionState);
         this.permissionLifecycleContexts.set(sessionState, context);
         return context;
-    }
-
-    private resolveSessionMcpServers(
-        mcpServers: Array<AcpMcpServer>,
-        recoverFromStartup: boolean,
-    ): Array<string> {
-        // Explicit MCP servers from the request are the primary source of truth for the session.
-        const requestedServerNames = getRequestedMcpServerNames(mcpServers);
-        if (requestedServerNames.length > 0) {
-            return requestedServerNames;
-        }
-        // Fresh sessions without MCP config should not inherit any session MCP state.
-        if (!recoverFromStartup) {
-            return [];
-        }
-        // Without a thread-scoped startup completion event, loadSession/resumeSession can no longer
-        // recover omitted session MCP server names. Treat the session set as unknown unless ACP
-        // explicitly provided mcpServers in the request.
-        logger.log("Skipping MCP server recovery for load/resume without explicit mcpServers");
-        return [];
     }
 
     private trackActivePrompt(sessionId: string, inputKind: PromptKind): ActivePrompt {
@@ -5952,11 +5660,12 @@ export class CodexAcpServer {
         sessionState: SessionState,
         requestName: "Cancel" | "Close",
         resolveInterruptedTurn: boolean,
+        stopCodexTurn = this.protocolVersion === 2,
     ): Promise<void> {
         const activePrompt = this.activePrompts.get(sessionState.sessionId);
         // Capture the target before waiting for descendants. A later turn must not inherit this cancel.
         const {sessionId} = sessionState;
-        const runtimeTurn = this.protocolVersion === 2 && !activePrompt ? sessionState.codexReportedRunningTurnId : null;
+        const runtimeTurn = stopCodexTurn && !activePrompt ? sessionState.codexReportedRunningTurnId : null;
         if (runtimeTurn != null && requestName === "Cancel") {
             if (this.stoppingRuntimeTurns.get(sessionId)?.turnId === runtimeTurn) return;
             const slot = this.acquireTurnStartReservation(sessionId);
@@ -6045,7 +5754,7 @@ export class CodexAcpServer {
     promptV2(params: acpV2.PromptRequest, signal?: AbortSignal): Promise<acpV2.PromptResponse> {
         try {
             const {sessionId, idempotencyKey} = params;
-            this.assertInstructionsReady(sessionId);
+            this.assertSessionNotReloading(sessionId);
             if (this.clientDelivery.sessionSetupReady(sessionId)) {
                 throw new RequestError(-32002, `Session ${sessionId} is not active`, {sessionId});
             }
@@ -6183,7 +5892,7 @@ export class CodexAcpServer {
                 }
                 // The cursor anchors before a message that the client does not hold.
                 if (messageSent && startedTurn?.cursor) {
-                    await this.publishCursor(session, beforeUserMessageCursorUpdate(startedTurn.turnId, messageId));
+                    await this.publishCursor(session, this.cursorForClient(beforeUserMessageCursorUpdate(startedTurn.turnId, messageId), sessionState));
                 }
                 resolve({messageId});
                 if (startedTurn?.adopted) {
@@ -6287,7 +5996,7 @@ export class CodexAcpServer {
         reservation?: TurnStartReservation,
     ): Promise<acp.PromptResponse> {
         assertPromptContentSupported(params);
-        this.assertInstructionsReady(params.sessionId);
+        this.assertSessionNotReloading(params.sessionId);
         // Callers that need to gate additional checks (closing, canStart) atomically with the
         // turn-start slot acquire their own reservation and pass it in; otherwise this call is
         // the v1 entry point and takes the session's turn-start slot itself.
@@ -6316,17 +6025,6 @@ export class CodexAcpServer {
         onTurnStarted?: () => void,
         insertion?: UserMessageInsertion,
     ): Promise<acp.PromptResponse> {
-        // A turn started from inside a reviewed operation (a steer or goal control) continues its review.
-        return this.hookReview.continueOperation(this.getSessionState(params.sessionId).cwd, params._meta,
-            () => this.promptReviewed(params, signal, onTurnStarted, insertion));
-    }
-
-    private async promptReviewed(
-        params: acp.PromptRequest,
-        signal?: AbortSignal,
-        onTurnStarted?: () => void,
-        insertion?: UserMessageInsertion,
-    ): Promise<acp.PromptResponse> {
         if (this.providerUpdate !== null) {
             await this.waitForProviderUpdate();
         }
@@ -6338,8 +6036,9 @@ export class CodexAcpServer {
         // Awaited only when a clear is sent, so a prompt with no held suggestion starts in the same tick.
         const clearing = sessionState.promptSuggestions?.clear();
         if (clearing) await clearing;
-        const agentFileChangeReportFormat = this.capabilities.agentFileChangeReportFormat;
-        const agentFileChangeReportRequest = agentFileChangeReportRequestFor(agentFileChangeReportFormat, params._meta);
+        const agentFileChangeReportRequest = clientSupportsAgentFileChangeReports(this.clientCapabilities)
+            ? parseAgentFileChangeReportRequest(params._meta)
+            : null;
         const agentFileChangeWorkspace = agentFileChangeReportRequest === null
             ? null
             : captureAgentFileChangeWorkspace(sessionState.cwd, sessionState.additionalDirectories);
@@ -6366,10 +6065,6 @@ export class CodexAcpServer {
         };
         const disposePromptRequestCancellation = this.observePromptRequestCancellation(signal, sessionState, activePrompt);
         let eventHandler: CodexEventHandler | null = null;
-        const reportTurnFailure = (turn: Turn) => {
-            const error = eventHandler?.getTurnFailure(turn);
-            if (error) insertion?.onFailure?.(error);
-        };
         let promptNotificationsActive = true;
         // The app-server of this prompt. A restart during the prompt must not mix clients, see AppServerRecovery.
         let promptClient = this.codexAcpClient;
@@ -6429,14 +6124,13 @@ export class CodexAcpServer {
             const promptEventHandler = new CodexEventHandler(
                 this.connection,
                 sessionState,
-                this.capabilities.sessionFailureFormat,
+                clientSupportsTypedSessionFailures(this.clientCapabilities),
                 this.sessionFailureIds,
                 sessionState.subagents,
                 agentFileChangeReportRequest !== null,
                 clientSupportsCompaction(this.clientCapabilities),
                 clientSupportsNotices(this.clientCapabilities),
                 this.accountQuota,
-                this.neutralSessionFailures,
             );
             eventHandler = promptEventHandler;
             const permissionLifecycle = this.permissionLifecycleContext(sessionState);
@@ -6516,7 +6210,6 @@ export class CodexAcpServer {
                 childThreadId => promptEventHandler.waitForNativeSubagentSession(childThreadId),
                 (childId, itemId, request, turnId) => sessionState.subagents.withUserAction?.(childId, itemId, request, turnId) ?? request(),
                 event => this.observeSubagentWorkEnd(params.sessionId, event));
-            sessionState.eventSubscription = {client: promptClient, ready: Promise.resolve()};
 
             if (activePrompt.signal.aborted) {
                 return cancelledPromptResponse();
@@ -6567,35 +6260,27 @@ export class CodexAcpServer {
             if (commandResult === null) {
                 return cancelledPromptResponse();
             }
+            const resolveTurn = (turn?: Turn): acp.PromptResponse | null => {
+                const error = promptEventHandler.finishPromptTurn(turn);
+                // A provider error while interrupting a turn must not replace the client's cancellation.
+                const cancelledFailure = activePrompt.cancelRequested
+                    && (insertion ? turn?.status === "failed" : error?.code === -32603);
+                if (turn?.status === "interrupted" || cancelledFailure) return cancelledPromptResponse();
+                if (insertion && turn) {
+                    const failure = promptEventHandler.getTurnFailure(turn);
+                    if (failure) insertion.onFailure?.(failure);
+                }
+                if (error) throw error;
+                return this.terminalFailurePromptResponse(sessionState, promptEventHandler, turn?.id ?? sessionState.currentTurnId);
+            };
             if (commandResult.handled) {
                 promptNotificationsActive = false;
                 logger.log("Prompt handled by a command");
                 await promptClient.waitForSessionNotifications(params.sessionId);
                 await eventHandler.flushPendingErrors();
                 await eventHandler.flushPendingErrorsAsSessionScoped();
-                if (commandResult.turnCompleted) {
-                    await eventHandler.handleFailedTurn(commandResult.turnCompleted.turn);
-                    if (insertion && activePrompt.cancelRequested && commandResult.turnCompleted.turn.status === "failed") {
-                        return cancelledPromptResponse();
-                    }
-                    reportTurnFailure(commandResult.turnCompleted.turn);
-                }
-                if (commandResult.turnCompleted?.turn.status === "interrupted") {
-                    return cancelledPromptResponse();
-                }
-                const error = eventHandler.getFailure();
-                if (error) {
-                    // noinspection ExceptionCaughtLocallyJS
-                    throw error;
-                }
-                const terminalFailure = this.terminalFailurePromptResponse(
-                    sessionState,
-                    eventHandler,
-                    commandResult.turnCompleted?.turn.id ?? sessionState.currentTurnId,
-                );
-                if (terminalFailure) {
-                    return terminalFailure;
-                }
+                const terminalFailure = resolveTurn(commandResult.turnCompleted?.turn);
+                if (terminalFailure) return terminalFailure;
                 if (commandResult.turnCompleted?.turn.status === "completed") {
                     agentFileChangeReportTurnId = commandResult.turnCompleted.turn.id;
                 } else if (commandResult.turnCompleted === undefined) {
@@ -6631,7 +6316,7 @@ export class CodexAcpServer {
             if (!sessionState.supportedInputModalities.includes("image") && params.prompt.some(b => b.type === "image")) {
                 throw RequestError.invalidRequest("The current model does not support image input");
             }
-            const agentMode = sessionState.agentMode;
+            const agentMode = sessionState.restoredPermissions ? null : sessionState.agentMode;
             const serviceTier = resolveServiceTier(sessionState.speedTier, sessionState.currentModelSpeedTiers);
             this.beginPromptTokenUsage(sessionState);
             ensurePendingTurnStart();
@@ -6692,44 +6377,22 @@ export class CodexAcpServer {
                 return cancelledPromptResponse();
             }
 
-            await promptClient.waitForSessionNotifications(params.sessionId);
-            if (turnCompleted.turn.status === "completed") {
-                await eventHandler.waitForNativeSubagents(subagentWaitSignal);
-                if (activePrompt.signal.aborted) return cancelledPromptResponse();
-                this.throwIfSubagentWaitLost(appServerLost.signal, sessionState, promptGeneration);
+            const finishModelTurn = async (turn: Turn) => {
                 await promptClient.waitForSessionNotifications(params.sessionId);
-            }
-            else {
-                await eventHandler.finishOutstandingNativeSubagents(
-                    turnCompleted.turn.status === "interrupted" ? "cancelled" : "failed",
-                );
-            }
-            await eventHandler.flushPendingErrors();
-            await eventHandler.handleFailedTurn(turnCompleted.turn);
-            if (insertion && activePrompt.cancelRequested && turnCompleted.turn.status === "failed") {
-                return cancelledPromptResponse();
-            }
-            reportTurnFailure(turnCompleted.turn);
-            promptNotificationsActive = false;
-
-            if (turnCompleted.turn.status === "interrupted") {
-                await eventHandler.flushPendingPlanUpdates();
-                return cancelledPromptResponse();
-            }
-
-            const error = eventHandler.getFailure();
-            if (error) {
-                // noinspection ExceptionCaughtLocallyJS
-                throw error;
-            }
-            const terminalFailure = this.terminalFailurePromptResponse(
-                sessionState,
-                eventHandler,
-                turnCompleted.turn.id,
-            );
-            if (terminalFailure) {
-                return terminalFailure;
-            }
+                if (turn.status === "completed") {
+                    await promptEventHandler.waitForNativeSubagents(subagentWaitSignal);
+                    if (activePrompt.signal.aborted) return cancelledPromptResponse();
+                    this.throwIfSubagentWaitLost(appServerLost.signal, sessionState, promptGeneration);
+                    await promptClient.waitForSessionNotifications(params.sessionId);
+                } else {
+                    await promptEventHandler.finishOutstandingNativeSubagents(turn.status === "interrupted" ? "cancelled" : "failed");
+                }
+                await promptEventHandler.flushPendingErrors();
+                promptNotificationsActive = false;
+                return resolveTurn(turn);
+            };
+            const terminalFailure = await finishModelTurn(turnCompleted.turn);
+            if (terminalFailure) return terminalFailure;
 
             await eventHandler.flushPendingPlanUpdates();
             const completedPlan = eventHandler.takeCompletedPlan();
@@ -6808,42 +6471,8 @@ export class CodexAcpServer {
                         return cancelledPromptResponse();
                     }
 
-                    await promptClient.waitForSessionNotifications(params.sessionId);
-                    if (turnCompleted.turn.status === "completed") {
-                        await eventHandler.waitForNativeSubagents(subagentWaitSignal);
-                        if (activePrompt.signal.aborted) return cancelledPromptResponse();
-                        this.throwIfSubagentWaitLost(appServerLost.signal, sessionState, promptGeneration);
-                        await promptClient.waitForSessionNotifications(params.sessionId);
-                    }
-                    else {
-                        await eventHandler.finishOutstandingNativeSubagents(
-                            turnCompleted.turn.status === "interrupted" ? "cancelled" : "failed",
-                        );
-                    }
-                    await eventHandler.flushPendingErrors();
-                    await eventHandler.handleFailedTurn(turnCompleted.turn);
-                    if (insertion && activePrompt.cancelRequested && turnCompleted.turn.status === "failed") {
-                        return cancelledPromptResponse();
-                    }
-                    reportTurnFailure(turnCompleted.turn);
-                    promptNotificationsActive = false;
-                    if (turnCompleted.turn.status === "interrupted") {
-                        await eventHandler.flushPendingPlanUpdates();
-                        return cancelledPromptResponse();
-                    }
-
-                    const implementationError = eventHandler.getFailure();
-                    if (implementationError) {
-                        throw implementationError;
-                    }
-                    const implementationFailure = this.terminalFailurePromptResponse(
-                        sessionState,
-                        eventHandler,
-                        turnCompleted.turn.id,
-                    );
-                    if (implementationFailure) {
-                        return implementationFailure;
-                    }
+                    const implementationFailure = await finishModelTurn(turnCompleted.turn);
+                    if (implementationFailure) return implementationFailure;
                 }
             }
             if (turnCompleted.turn.status === "completed") {
@@ -6863,22 +6492,7 @@ export class CodexAcpServer {
             );
 
             // A predicted follow-up comes after the answer and is skipped in plan mode.
-            // A client-neutral client asks per prompt, so a turn whose prompt named no id costs no model call; AIR
-            // takes every turn's prediction.
-            const promptSuggestionRequestId = sessionState.clientCapabilities.neutralPromptSuggestions
-                ? promptSuggestionsRequestId(params._meta)
-                : undefined;
-            if (
-                turnCompleted.turn.status === "completed"
-                && sessionState.collaborationMode !== PLAN_COLLABORATION_MODE
-                && (sessionState.clientCapabilities.airClient || promptSuggestionRequestId !== undefined)
-            ) {
-                sessionState.promptSuggestions?.onTurnCompleted(
-                    sessionState.sessionId,
-                    turnCompleted.turn.id,
-                    promptSuggestionRequestId,
-                );
-            }
+            if (turnCompleted.turn.status === "completed" && sessionState.collaborationMode !== PLAN_COLLABORATION_MODE) sessionState.promptSuggestions?.onTurnCompleted(sessionState.sessionId, turnCompleted.turn.id);
 
             return {
                 stopReason: "end_turn",
@@ -6914,7 +6528,7 @@ export class CodexAcpServer {
             insertion?.onFailure?.(toV2Failure(err));
             const isUnexpectedFailure = !(err instanceof RequestError);
             if (eventHandler !== null
-                && this.capabilities.sessionFailureFormat !== "none"
+                && clientSupportsTypedSessionFailures(this.clientCapabilities)
                 && (isProcessExit || isUnexpectedFailure)) {
                 eventHandler.recordSyntheticTerminalFailure(
                     isProcessExit ? "transport_lost" : "internal_error",
@@ -6946,9 +6560,7 @@ export class CodexAcpServer {
             } catch (error) {
                 logger.error("Failed to publish terminal compaction or subagent state during prompt cleanup", error);
             }
-            if (agentFileChangeReportFormat !== "none"
-                && agentFileChangeReportRequest !== null
-                && agentFileChangeWorkspace !== null) {
+            if (agentFileChangeReportRequest !== null && agentFileChangeWorkspace !== null) {
                 if (promptWasCancelled || activePrompt.signal.aborted || this.sessionIsClosing(params.sessionId)) {
                     agentFileChangeReportTurnId = null;
                     agentFileChangeReportUnavailableReason = "cancelled";
@@ -6959,7 +6571,6 @@ export class CodexAcpServer {
                 }
                 await this.publishAgentFileChangeReport(
                     sessionState,
-                    agentFileChangeReportFormat,
                     agentFileChangeReportTurnId,
                     agentFileChangeReportRequest,
                     agentFileChangeReportUnavailableReason,
@@ -7027,7 +6638,7 @@ export class CodexAcpServer {
         if (questions === undefined) {
             questions = new AsyncQuestionElicitations(sessionId, this.clientCapabilities, new AsyncQuestionClient(
                 sessionId, this.connection, this.clientCapabilities, this,
-            ), this.capabilities.neutralQuestionCustomAnswer);
+            ));
             this.asyncQuestions.set(sessionId, questions);
         }
         return questions;
@@ -7182,7 +6793,8 @@ export class CodexAcpServer {
         }
     }
 
-    async cancel(params: acp.CancelNotification): Promise<void> {
+    /** `stopCodexTurn` also ends a turn that Codex started on its own. v1 `session/cancel` only ends a prompt. */
+    async cancel(params: acp.CancelNotification, stopCodexTurn = this.protocolVersion === 2): Promise<void> {
         const child = this.subagentAssociations.get(params.sessionId);
         if (child && this.usesStandardSubagents()) {
             const router = this.sessions.get(child.rootSessionId)?.subagents;
@@ -7205,7 +6817,7 @@ export class CodexAcpServer {
         this.cancelQueuedV2Prompts(params.sessionId);
         AcpV2Connection.of(this.connection)?.cancelForegroundActions(params.sessionId);
         // After turnInterrupt(), Codex will send turn/completed, which naturally completes awaitTurnCompleted().
-        await this.interruptSessionTurn(sessionState, "Cancel", false);
+        await this.interruptSessionTurn(sessionState, "Cancel", false, stopCodexTurn);
     }
 }
 
