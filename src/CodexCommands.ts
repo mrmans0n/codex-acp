@@ -5,7 +5,7 @@ import {AIR_COMMAND_ACTION_KEY, AIR_SKILL_PATH_KEY, airOnlyMeta} from "./AirExte
 import {NEUTRAL_COMMAND_PRESENTATION_META_KEY} from "./permissions/metadata";
 import type {ClientCapabilities} from "./tool-calls/ClientCapabilities";
 import type {CodexAcpClient} from "./CodexAcpClient";
-import type {RateLimitSnapshot, ReviewTarget, SkillsListEntry, SkillsListParams, SpendControlUnit, TurnCompletedNotification} from "./app-server/v2";
+import type {RateLimitSnapshot, ReviewTarget, SkillsListEntry, SpendControlUnit, TurnCompletedNotification} from "./app-server/v2";
 import type {SessionState} from "./CodexAcpServer";
 import {formatRateLimitWindow, type RateLimitsMap} from "./RateLimitsMap";
 import type {TokenCount} from "./TokenCount";
@@ -143,7 +143,7 @@ export class CodexCommands {
     private async loadCommands(sessionState: SessionState): Promise<{revision: number; commands: AvailableCommand[]}> {
         const revision = (this.publishRevisions.get(sessionState) ?? 0) + 1;
         this.publishRevisions.set(sessionState, revision);
-        const skillsResponse = await this.runWithProcessCheck(() => this.codexAcpClient.listSkills(this.createSkillsListParams(sessionState)));
+        const skillsResponse = await this.runWithProcessCheck(() => this.codexAcpClient.listSessionSkills(sessionState));
         const commands = this.buildAvailableCommands(
             skillsResponse?.data ?? [],
             sessionState.clientCapabilities,
@@ -189,12 +189,6 @@ export class CodexCommands {
                 logger.error(`Failed to publish available commands for session ${sessionState.sessionId}`, err);
             }
         }
-    }
-
-    private createSkillsListParams(sessionState: SessionState): SkillsListParams {
-        return {
-            cwds: [sessionState.cwd, ...sessionState.additionalDirectories],
-        };
     }
 
     private buildAvailableCommands(skillsEntries: SkillsListEntry[], capabilities: ClientCapabilities): AvailableCommand[] {
@@ -455,7 +449,7 @@ export class CodexCommands {
                 return { handled: true };
             }
             case "skills": {
-                const response = await this.runWithProcessCheck(() => this.codexAcpClient.listSkills(this.createSkillsListParams(sessionState)));
+                const response = await this.runWithProcessCheck(() => this.codexAcpClient.listSessionSkills(sessionState));
                 const skills = (response?.data ?? []).flatMap(entry => entry.skills);
                 const lines = skills.map(skill => {
                     const description = skill.shortDescription ?? skill.description ?? "";
@@ -599,7 +593,7 @@ export class CodexCommands {
         const lines = [
             `**Model:** ${sessionState.currentModelId}`,
             `**Directory:** ${sessionState.cwd}`,
-            `**Approval:** ${agentMode.approvalPolicy}`,
+            `**Approval:** ${sessionState.restoredPermissions?.approvalPolicy ?? agentMode.approvalPolicy}`,
             permissionLine,
             `**Account:** ${accountText}`,
             `**Session:** \`${sessionState.sessionId}\``,

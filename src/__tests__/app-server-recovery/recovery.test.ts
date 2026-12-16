@@ -89,7 +89,7 @@ describe("app-server recovery", () => {
         const preview = await fixture.agent.sessionOptions({cwd: "/work", sessionId});
 
         expect(preview.configOptions).toContainEqual(expect.objectContaining({id: "model", currentValue: "gpt-test"}));
-        expect(requestsOf(fixture.current(), "thread/read")).toEqual([{threadId: sessionId}]);
+        expect(requestsOf(fixture.current(), "thread/read")).toEqual([{threadId: sessionId, includeTurns: false}]);
         expect(requestsOf(fixture.current(), "thread/start")).toEqual([]);
         expect(requestsOf(fixture.current(), "thread/resume")).toEqual([]);
         expect(fixture.updates()).toHaveLength(before);
@@ -367,14 +367,16 @@ describe("app-server recovery", () => {
         const fixture = createRecoveryFixture();
         await initializeHookReview(fixture);
         const token = await reviewHooks(fixture);
-        fixture.answers.set("skills/extraRoots/set", () => undefined);
+        // The session configuration reads the workspace config before thread/start: hold that request.
+        fixture.answers.set("config/read", () => undefined);
         const opening = fixture.agent.newSession({cwd: "/work", additionalDirectories: ["/work/extra"], mcpServers: [], _meta: reviewedMeta(token)});
         opening.catch(() => {});
-        await vi.waitFor(() => expect(fixture.current().rpc.hasPending("skills/extraRoots/set")).toBe(true));
+        await vi.waitFor(() => expect(fixture.current().rpc.hasPending("config/read")).toBe(true));
+        fixture.answers.delete("config/read");
         const reviewed = fixture.current();
         if (change === "disabling OpenAI") {
             await fixture.agent.disableProvider({providerId: "openai"});
-            reviewed.rpc.resolve("skills/extraRoots/set", {});
+            reviewed.rpc.resolve("config/read", {config: {}, origins: {}, layers: null});
         } else {
             await fixture.agent.setProvider({providerId: "openai", apiType: "openai", baseUrl: "https://example.com/v1", headers: {}});
         }

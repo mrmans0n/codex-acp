@@ -78,7 +78,7 @@ it("native Codex retains appended roles across turns, compaction, fork and proce
         // A reconnecting client repeats the same append on the loaded thread: the known instructions
         // are kept without a reload, and the next request still carries the role once.
         await client.loadSession(withSessionInstructionAppend({sessionId:session.sessionId,cwd,mcpServers:[],...metadata}),
-            undefined, session.instructions);
+            undefined, {instructions: session.instructions});
         await turn("after repeated load");
         const beforeCompact = requests.length;
         const compacted = await app.runCompact({threadId:session.sessionId});
