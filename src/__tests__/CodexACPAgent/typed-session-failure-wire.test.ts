@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
+import * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {ResponseError} from "vscode-jsonrpc";
 import {CodexAppServerClient} from "../../CodexAppServerClient";
@@ -7,7 +8,19 @@ import {CodexAcpServer} from "../../CodexAcpServer";
 import {createTestSessionState} from "../acp-test-utils";
 import type {HookOutputEntry, HookRunStatus} from "../../app-server/v2";
 import {createMockConnections} from "./test-utils";
-import {connectSession, createTurn as harnessTurn, sessionId as harnessSessionId, turnId as harnessTurnId, turnStarted} from "./v2-prompt-harness";
+import {
+    connectSession,
+    createTurn as harnessTurn,
+    dump,
+    itemCompleted,
+    sessionId as harnessSessionId,
+    settle,
+    turnFinished,
+    turnId as harnessTurnId,
+    turnStarted,
+    userMessageItem,
+} from "./v2-prompt-harness";
+import {expectConformingV2SessionUpdates} from "./v2-session-update-guard";
 
 const noticeCapabilities: acp.ClientCapabilities = {
     session: {notices: {}},
@@ -759,6 +772,48 @@ describe("client-neutral session failures over ACP transport", () => {
             await h.promptRunFinished();
         } finally {
             h.connection.close();
+        }
+    });
+
+    // The client-neutral session failure is an ACP v1 extension: an ACP v2 client that sends the opt-in gets the
+    // standard terminal failure, the same snapshot as without the opt-in.
+    it.each([
+        {name: "plain", meta: {sessionFailure: {version: 1}}},
+        {name: "air", meta: {sessionFailure: {version: 1}, jetbrains: {air: {version: 1, capabilities: ["sessionFailure"]}}}},
+    ])("ignores the client-neutral opt-in on ACP v2: a provider failure stays the $name snapshot", async ({name, meta}) => {
+        const h = await connectSession(2, {clientCapabilities: {_meta: meta}});
+        try {
+            const inserted = h.sendPrompt([{type: "text", text: "Hello"}]);
+            await vi.waitFor(() => expect(h.turnStartParams).toHaveLength(1));
+            const clientId = h.turnStartParams[0]!["clientUserMessageId"] as string;
+            h.emit(turnStarted(harnessTurnId));
+            h.emit(itemCompleted(userMessageItem(clientId), harnessTurnId));
+            await inserted;
+            h.emit({
+                method: "error",
+                params: {
+                    threadId: harnessSessionId, turnId: harnessTurnId, willRetry: false,
+                    error: {
+                        message: JSON.stringify({
+                            type: "error", status: 429,
+                            error: {type: "rate_limit_error", message: "Try again later.", code: "rate_limited", param: null},
+                        }),
+                        codexErrorInfo: "usageLimitExceeded", additionalDetails: "private diagnostics", misalignment: null,
+                    },
+                },
+            });
+            h.emit(turnFinished("failed"));
+            await h.promptRunFinished();
+            await settle();
+
+            const idle = h.transcript.flatMap(entry => "sessionUpdate" in entry ? [entry.sessionUpdate] : [])
+                .filter(acpV2.SessionUpdate.isStateUpdate).filter(acpV2.StateUpdate.isIdle).at(-1);
+            expect(idle).toBeDefined();
+            expect(idle!._meta).not.toHaveProperty("sessionFailure");
+            await expect(dump(idle)).toMatchFileSnapshot(`data/structured-failure-v2-provider-${name}.json`);
+        } finally {
+            h.connection.close();
+            expectConformingV2SessionUpdates();
         }
     });
 });

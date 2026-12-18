@@ -1,10 +1,7 @@
-import type {ModeRequirements} from "./AgentMode";
+import type {ModeConfig, RestoredPermissions} from "./AgentMode";
 import type {ModeKind} from "./app-server/ModeKind";
 import type {
-    ApprovalsReviewer,
-    AskForApproval,
     Model,
-    PermissionProfileSummary,
     Thread,
     ThreadItemEntry,
     ThreadStatus,
@@ -13,17 +10,13 @@ import type {SessionInstructions} from "./ClientSystemPrompt";
 import type {ForkPointResult} from "./SessionFork";
 import type {McpStartupFailure} from "./mcp/McpStartupTracker";
 
-export type SessionOptionMetadata = {
+export type SessionOptionMetadata = ModeConfig & {
     currentModelId: string,
     models: Model[],
     collaborationMode: ModeKind,
     currentServiceTier?: string | null,
     activePermissionProfileId?: string | null,
-    approvalPolicy?: AskForApproval,
-    approvalsReviewer?: ApprovalsReviewer,
-    permissionProfiles?: PermissionProfileSummary[],
-    /** Null when Codex reports no managed requirements. */
-    modeRequirements?: ModeRequirements | null,
+    restoredPermissions?: RestoredPermissions,
 };
 
 export type SessionMetadata = SessionOptionMetadata & {
