@@ -287,6 +287,7 @@ import {
     publishAirSessionMetadata,
 } from "./AirExtension";
 import type {SessionOptionMetadata} from "./SessionMetadata";
+import {NEUTRAL_SESSION_INDEX_META_KEY} from "./SessionIndex";
 import {SessionIndexService} from "./SessionIndexService";
 import type {SessionIndexTitleState} from "./SessionIndexTitles";
 import {ASYNC_TASK_STOP_METHOD, asyncTaskCapability} from "./async-tasks/AsyncTaskExtension";
@@ -694,7 +695,7 @@ export class CodexAcpServer {
      */
     private providerRequests = 0;
     private appliedProviderRequest = 0;
-    /** The AIR `sessionIndex` extension, see `SessionIndexService.ts`. */
+    /** The `sessionIndex` extension, for AIR or a client-neutral opt-in, see `SessionIndexService.ts`. */
     readonly sessionIndex = new SessionIndexService({
         connection: () => this.connection,
         client: () => this.codexAcpClient,
@@ -984,7 +985,8 @@ export class CodexAcpServer {
         this.initializeRequest = params;
         this.capabilities = version === 2 ? ClientCapabilities.fromV2(capabilities) : ClientCapabilities.from(capabilities);
         this.clientDelivery.reports.compareMeta = this.capabilities.airToolCallContract;
-        this.sessionIndex.configure(capabilities);
+        // The client-neutral session index is an ACP v1 extension.
+        this.sessionIndex.configure(capabilities, {neutral: version === 1});
         this.observeAppServer(this.codexAcpClient);
         if (this.initializeResponseDelivery === "direct") {
             setImmediate(() => void this.publishAuthStatusRead());
@@ -1121,6 +1123,7 @@ export class CodexAcpServer {
                 AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
             ];
+        const neutralSessionIndex = this.sessionIndex.neutralCapability();
         const goalCapability = {
             version: GOAL_EXTENSION_VERSION,
             controlMethod: GOAL_CONTROL_METHOD,
@@ -1138,6 +1141,10 @@ export class CodexAcpServer {
             } : {}),
             ...(this.capabilities.asyncTasks && !this.capabilities.airClient ? {
                 "async-tasks": asyncTaskCapability(),
+            } : {}),
+            // The session index for a client that opted in without AIR, see `docs/air-extensions.md`.
+            ...(neutralSessionIndex ? {
+                [NEUTRAL_SESSION_INDEX_META_KEY]: neutralSessionIndex,
             } : {}),
             ...(this.capabilities.airClient ? {
                 [JETBRAINS_META_KEY]: {
