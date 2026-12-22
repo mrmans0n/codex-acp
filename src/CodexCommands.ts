@@ -2,8 +2,6 @@ import type * as acp from "@agentclientprotocol/sdk/unstable";
 import type {AvailableCommand} from "@agentclientprotocol/sdk/unstable";
 import {ACPSessionConnection, type AcpClientConnection} from "./ACPSessionConnection";
 import {AIR_COMMAND_ACTION_KEY, AIR_SKILL_PATH_KEY, airOnlyMeta} from "./AirExtension";
-import {NEUTRAL_COMMAND_PRESENTATION_META_KEY} from "./permissions/metadata";
-import type {ClientCapabilities} from "./tool-calls/ClientCapabilities";
 import type {CodexAcpClient} from "./CodexAcpClient";
 import type {RateLimitSnapshot, ReviewTarget, SkillsListEntry, SpendControlUnit, TurnCompletedNotification} from "./app-server/v2";
 import type {SessionState} from "./CodexAcpServer";
@@ -146,7 +144,7 @@ export class CodexCommands {
         const skillsResponse = await this.runWithProcessCheck(() => this.codexAcpClient.listSessionSkills(sessionState));
         const commands = this.buildAvailableCommands(
             skillsResponse?.data ?? [],
-            sessionState.clientCapabilities,
+            sessionState.clientCapabilities.airClient,
         );
         // A slower initial read must not replace a newer list published during setup or replay.
         if ((this.snapshots.get(sessionState)?.revision ?? 0) < revision) {
@@ -191,10 +189,10 @@ export class CodexCommands {
         }
     }
 
-    private buildAvailableCommands(skillsEntries: SkillsListEntry[], capabilities: ClientCapabilities): AvailableCommand[] {
+    private buildAvailableCommands(skillsEntries: SkillsListEntry[], airClient: boolean): AvailableCommand[] {
         const commands = new Map<string, AvailableCommand>();
 
-        for (const builtin of this.getBuiltinCommands(capabilities)) {
+        for (const builtin of this.getBuiltinCommands(airClient)) {
             commands.set(builtin.name, builtin);
         }
 
@@ -203,18 +201,13 @@ export class CodexCommands {
                 const name = `$${skill.name}`;
                 if (commands.has(name)) continue;
                 const description = skill.shortDescription ?? skill.description ?? skill.name;
-                // AIR gets the SKILL.md path in `_meta.jetbrains.air.skillPath`, and a client that opted into the
-                // client-neutral form gets the kind and the path in `_meta.commandPresentation`. A click on the skill
-                // chip opens the file.
-                const meta = {
-                    ...airOnlyMeta(capabilities.airClient, AIR_SKILL_PATH_KEY, skill.path),
-                    ...neutralCommandPresentation(capabilities, {kind: "skill", skillPath: skill.path}),
-                };
+                // Only AIR gets the SKILL.md path, in `_meta.jetbrains.air.skillPath`. A click on the skill chip opens it.
+                const meta = airOnlyMeta(airClient, AIR_SKILL_PATH_KEY, skill.path);
                 commands.set(name, {
                     name,
                     description,
                     input: null,
-                    ...(Object.keys(meta).length > 0 ? {_meta: meta} : {}),
+                    ...(meta ? {_meta: meta} : {}),
                 });
             }
         }
@@ -223,16 +216,12 @@ export class CodexCommands {
 
     /**
      * See the original cli commands documentation here: https://developers.openai.com/codex/cli/slash-commands/
-     * AIR gets a command action in `_meta.jetbrains.air.commandAction`, and a client that opted into the
-     * client-neutral form gets it in `_meta.commandPresentation.action`.
+     * Only AIR gets a command action, in `_meta.jetbrains.air.commandAction`.
      */
-    getBuiltinCommands(capabilities: ClientCapabilities): AvailableCommand[] {
+    getBuiltinCommands(airClient: boolean): AvailableCommand[] {
         const commandAction = (action: Record<string, unknown>) => {
-            const meta = {
-                ...airOnlyMeta(capabilities.airClient, AIR_COMMAND_ACTION_KEY, action),
-                ...neutralCommandPresentation(capabilities, {action}),
-            };
-            return Object.keys(meta).length > 0 ? {_meta: meta} : {};
+            const meta = airOnlyMeta(airClient, AIR_COMMAND_ACTION_KEY, action);
+            return meta ? {_meta: meta} : {};
         };
         return [
             {
@@ -500,22 +489,13 @@ export class CodexCommands {
             return { handled: true };
         }
 
-        switch (argument.toLowerCase()) {
+        const action = argument.toLowerCase();
+        switch (action) {
             case "pause":
-                await this.runWithProcessCheck(() => this.codexAcpClient.setGoalStatus(sessionId, "paused"));
+                await this.runWithProcessCheck(() => this.codexAcpClient.pauseGoal(sessionState));
                 return { handled: true };
-            case "resume":
-                options.onTurnStartPending?.();
-                return this.createGoalCommandResult(await this.runWithProcessCheck(() => this.codexAcpClient.resumeGoal(
-                    sessionId,
-                    (turnId) => {
-                        this.handleCommandTurnStarted(sessionState, options, turnId, sessionId);
-                    },
-                    undefined,
-                    options.onCommandAccepted,
-                )));
             case "clear":
-                await this.runWithProcessCheck(() => this.codexAcpClient.clearGoal(sessionId));
+                await this.runWithProcessCheck(() => this.codexAcpClient.clearGoal(sessionState));
                 return { handled: true };
         }
 
@@ -526,15 +506,14 @@ export class CodexCommands {
         }
 
         options.onTurnStartPending?.();
-        return this.createGoalCommandResult(await this.runWithProcessCheck(() => this.codexAcpClient.setGoal(
-            sessionId,
-            argument,
-            (turnId) => {
-                this.handleCommandTurnStarted(sessionState, options, turnId, sessionId);
-            },
-            undefined,
-            options.onCommandAccepted,
-        )));
+        const turnCompleted = await this.runWithProcessCheck(() => this.codexAcpClient.activateGoal(sessionState, {
+            objective: action === "resume" ? undefined : argument,
+            signal: options.signal,
+            onTurnStarted: turnId => this.handleCommandTurnStarted(sessionState, options, turnId, sessionId),
+            onAccepted: options.onCommandAccepted,
+        }));
+        // Codex continues active goals itself, even if it hasn't started a turn yet.
+        return turnCompleted ? {handled: true, turnCompleted} : {handled: true};
     }
 
     private handleCommandTurnStarted(
@@ -548,19 +527,6 @@ export class CodexCommands {
         } else {
             sessionState.currentTurnId = turnId;
         }
-    }
-
-    private createGoalCommandResult(turnCompleted: TurnCompletedNotification | null): CommandHandleResult {
-        // No matching turn observed within `runGoalSet`'s 1 s grace window. Codex auto-continues
-        // active goals itself; don't start a synthetic continuation turn here (that also skipped
-        // the goal-status check, so it fired even when the goal had stopped, e.g. budgetLimited).
-        if (turnCompleted === null) {
-            return { handled: true };
-        }
-        return {
-            handled: true,
-            turnCompleted,
-        };
     }
 
     private buildReviewTarget(instructions: string): ReviewTarget {
@@ -754,12 +720,3 @@ export class CodexCommands {
 }
 
 type ParsedCommand = { name: string; };
-
-/** The client-neutral `_meta.commandPresentation` record, for a client that opted in. */
-function neutralCommandPresentation(
-    capabilities: ClientCapabilities,
-    presentation: {kind?: "skill"; skillPath?: string; action?: Record<string, unknown>},
-): Record<string, unknown> {
-    if (!capabilities.neutralCommandPresentation) return {};
-    return {[NEUTRAL_COMMAND_PRESENTATION_META_KEY]: {version: 1, ...presentation}};
-}
