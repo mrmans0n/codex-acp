@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 2,
+  "fromTag": "v2.16.1",
+  "toTag": "v2.17.0",
+  "toCommit": "bcbec20f3f0e80a5d4aa5d56e0726633705e7d9b",
+  "canonicalHead": null,
+  "patches": [
+    {
+      "name": "goal-opt-in",
+      "originalCommit": "97aa595ba69c62e896375ea2442358d45d66af74",
+      "commit": "21139ef19b93c417920dfa7049db28e02ac63bb5",
+      "appliedCommit": "21139ef19b93c417920dfa7049db28e02ac63bb5",
+      "disposition": "active",
+      "patchId": "502fa21988344c560170b5b68c11df5f75e79ea7",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "async-tasks-opt-in",
+      "originalCommit": "16817016d25a9eed9f3dc7cd1cbdf446569e179d",
+      "commit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
+      "appliedCommit": "4373a532afd7c0ff321f6f1f4b1170378f8a8327",
+      "disposition": "active",
+      "patchId": "154f8ddca331a47e1050178e0159d3b2bb361859",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/async-tasks/CodexBackgroundTasks.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "goal-before-first-prompt",
+      "originalCommit": "9d2c300ec82da759d3a1606962c04304d2e60fa7",
+      "commit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
+      "appliedCommit": "b41f383aa905a40ccf964ff8791ce9a4cdaf06e1",
+      "disposition": "active",
+      "patchId": "426c3ade7968e6437d768f0cdd87d713d1072f64",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "session-system-prompt-append",
+      "originalCommit": "fc0eb68e9be4d407397cd6bf22620f304afaab96",
+      "commit": "8ded4cb0d6eb7dab0301b44542585a8be1e5ad97",
+      "appliedCommit": "8ded4cb0d6eb7dab0301b44542585a8be1e5ad97",
+      "disposition": "active",
+      "patchId": "ff054f1c62f5052aabce94e3addc3ed761445c91",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "README.md",
+        "docs/air-extensions.md",
+        "src/CodexAcpClient.ts",
+        "src/CodexAcpServer.ts",
+        "src/SessionFork.ts",
+        "src/__tests__/CodexACPAgent/data/initialize-v1-routed-response.json",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/acp-test-utils.ts",
+        "src/__tests__/scenarios/baseline.ts",
+        "src/__tests__/scenarios/data/air/agent-message-and-reasoning.jsonl",
+        "src/__tests__/scenarios/data/air/background-terminal.jsonl",
+        "src/__tests__/scenarios/data/air/collab-agent.jsonl",
+        "src/__tests__/scenarios/data/air/collab-controls.jsonl",
+        "src/__tests__/scenarios/data/air/command-approval.jsonl",
+        "src/__tests__/scenarios/data/air/command-failed.jsonl",
+        "src/__tests__/scenarios/data/air/command-output-stdin.jsonl",
+        "src/__tests__/scenarios/data/air/command-without-streamed-output.jsonl",
+        "src/__tests__/scenarios/data/air/context-compaction.jsonl",
+        "src/__tests__/scenarios/data/air/dynamic-tool.jsonl",
+        "src/__tests__/scenarios/data/air/file-change-approval.jsonl",
+        "src/__tests__/scenarios/data/air/file-changes.jsonl",
+        "src/__tests__/scenarios/data/air/fuzzy-file-search.jsonl",
+        "src/__tests__/scenarios/data/air/goal-update.jsonl",
+        "src/__tests__/scenarios/data/air/guardian-review.jsonl",
+        "src/__tests__/scenarios/data/air/history-replay.jsonl",
+        "src/__tests__/scenarios/data/air/image-generation.jsonl",
+        "src/__tests__/scenarios/data/air/image-view.jsonl",
+        "src/__tests__/scenarios/data/air/late-subagent-update.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-elicitation.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-startup-failure.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-tool-approval.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-tool.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-url-elicitation.jsonl",
+        "src/__tests__/scenarios/data/air/native-subagent-session.jsonl",
+        "src/__tests__/scenarios/data/air/nested-subagent-session.jsonl",
+        "src/__tests__/scenarios/data/air/network-and-sandbox-approval.jsonl",
+        "src/__tests__/scenarios/data/air/plan-deltas-and-turn-plan.jsonl",
+        "src/__tests__/scenarios/data/air/plan-review-permission.jsonl",
+        "src/__tests__/scenarios/data/air/plan-stream.jsonl",
+        "src/__tests__/scenarios/data/air/read-search-list.jsonl",
+        "src/__tests__/scenarios/data/air/subagent-activity.jsonl",
+        "src/__tests__/scenarios/data/air/web-search.jsonl"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-session-index",
+      "originalCommit": "bf6dd64df0bf990d6528ceaa62c5ba94c8ba9cb0",
+      "commit": "c3a459c83180b1c54cc65a477ad27f20be1018ed",
+      "appliedCommit": "c3a459c83180b1c54cc65a477ad27f20be1018ed",
+      "disposition": "active",
+      "patchId": "91f73a7feb26207953e9665677c5d6e5af4a144f",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-codex-hook-review",
+      "originalCommit": "4d4340534856c343cb68a295a9d48177cf079ee7",
+      "commit": "fd782b5526eb7ac14b6dbd24f552ae0edab853bc",
+      "appliedCommit": "fd782b5526eb7ac14b6dbd24f552ae0edab853bc",
+      "disposition": "active",
+      "patchId": "506cf66032ee94c6b7d975287f0c217f81f4d4b4",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/AcpAgentRouter.ts",
+        "src/CodexAcpServer.ts",
+        "src/CodexAppServerClient.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/app-server-recovery/recovery.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-codex-hook-review-execution",
+      "originalCommit": "960f77945bf94d7cb5fa6ea7fcedb01d210f2ce6",
+      "commit": "85c98719f8dcb8d2fa802dc32a46ca36926dc666",
+      "appliedCommit": "85c98719f8dcb8d2fa802dc32a46ca36926dc666",
+      "disposition": "active",
+      "patchId": "e8a0dfe6d036245afe247fccbf731c4ae31a93c2",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpClient.ts",
+        "src/CodexAcpServer.ts",
+        "src/CodexAppServerClient.ts",
+        "src/__tests__/app-server-recovery/recovery.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "async-questions",
+      "originalCommit": "e57bcd768c8cebd1d3d17b840ae0db2e11639615",
+      "commit": "e57bcd768c8cebd1d3d17b840ae0db2e11639615",
+      "appliedCommit": null,
+      "disposition": "dropped",
+      "patchId": "085c003657a8716cee8c6576eead2f6a51f36e05",
+      "classification": "absorbed",
+      "overlappingFiles": [
+        "README.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexAsyncQuestions.ts",
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/async-questions.test.ts",
+        "src/__tests__/CodexAsyncQuestions.test.ts"
+      ],
+      "resolution": {
+        "action": "drop",
+        "automatic": true,
+        "rationale": "The authenticated prior patch ledger transition retired this patch.",
+        "tests": [
+          "src/__tests__/CodexAsyncQuestions.test.ts",
+          "src/__tests__/CodexACPAgent/async-questions.test.ts",
+          "src/__tests__/CodexACPAgent/agent-message-events.test.ts",
+          "src/__tests__/CodexACPAgent/tool-calls-and-messages-v2.test.ts",
+          "src/__tests__/CodexACPAgent/v2-resume-replay.test.ts"
+        ]
+      }
+    },
+    {
+      "name": "neutral-fork-point",
+      "originalCommit": "fc9a61e080134d623df7e67e8fd8eb8729da875a",
+      "commit": "5940972e0b2741ff9684396ee646e0a72a9a10d4",
+      "appliedCommit": "5940972e0b2741ff9684396ee646e0a72a9a10d4",
+      "disposition": "active",
+      "patchId": "5bfbbd5c07d771cd10124c44c96175e09eb0e768",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/SessionFork.ts",
+        "src/SessionMetadata.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-diff-patch",
+      "originalCommit": "4ab2596b598e955944c2c1908a8765f24147c88d",
+      "commit": "c8a27cd342e1c370a7f0ef0f9f4c650a9e9b4202",
+      "appliedCommit": "c8a27cd342e1c370a7f0ef0f9f4c650a9e9b4202",
+      "disposition": "active",
+      "patchId": "7c9b1b607b41ba2713f82c6468d01985fcd660a7",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-session-failure",
+      "originalCommit": "2a1384e5b60358a0da0145c17e467d31485743c2",
+      "commit": "f050c0a2996f671aad32dc371c7a39dcf1b798e2",
+      "appliedCommit": "f050c0a2996f671aad32dc371c7a39dcf1b798e2",
+      "disposition": "active",
+      "patchId": "3a05ca078abce4107cde9b8a788835ee38604631",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/acp-test-utils.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-agent-file-change-report",
+      "originalCommit": "a68042507683ef2eb4a6d15eff864300e77d897f",
+      "commit": "346e7dc0cabe0285d9c0d425cd1109620619b6cc",
+      "appliedCommit": "346e7dc0cabe0285d9c0d425cd1109620619b6cc",
+      "disposition": "active",
+      "patchId": "e05ef9c6e743320f7638fcadb0707c3ae2f0b8e6",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-permission-presentation",
+      "originalCommit": "295ebe128a39c2c54be3619106799693f22dd0e5",
+      "commit": "0bd86eca7418e2083682a54ce8a0c0a7c02edaa4",
+      "appliedCommit": "0bd86eca7418e2083682a54ce8a0c0a7c02edaa4",
+      "disposition": "active",
+      "patchId": "54051f19d067d8f303d98b13c387af8da036b986",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexAsyncQuestions.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-recommended-config-value",
+      "originalCommit": "9181cce81f8c737dc1bbe921f964aa31d3ef11b3",
+      "commit": "5ace1237e13e82b69ed32172c48ebaf9cf3252fc",
+      "appliedCommit": "5ace1237e13e82b69ed32172c48ebaf9cf3252fc",
+      "disposition": "active",
+      "patchId": "e63a12018b6ef6198040e15a522b01813d82056b",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/session-config-options.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-command-presentation",
+      "originalCommit": "ab965a0e99d047da935fed6bc107f8564e3df250",
+      "commit": "3f8a6480410b68d2142027f7f37903c8646fa1c1",
+      "appliedCommit": "3f8a6480410b68d2142027f7f37903c8646fa1c1",
+      "disposition": "active",
+      "patchId": "f31a4f019cb596282fd54743f24ddd9cefe3bf80",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/CodexCommands.ts",
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-prompt-suggestions",
+      "originalCommit": "62ee6fec6365323b79a1ba1212246864491d7d1d",
+      "commit": "dda97fd8827eacf14f3b1427cb96b855a621bf66",
+      "appliedCommit": "dda97fd8827eacf14f3b1427cb96b855a621bf66",
+      "disposition": "active",
+      "patchId": "a5ec7d0016ac01105fdb9c69d6e4c673939c5257",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/v2-prompt-harness.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-session-rewind",
+      "originalCommit": "ebb1cce3215c0560d39ba05af0e6d69de0260a5d",
+      "commit": "a0518d2beed084d791467f0ac890a5c180a93fc5",
+      "appliedCommit": "a0518d2beed084d791467f0ac890a5c180a93fc5",
+      "disposition": "active",
+      "patchId": "a509f3d83c87d48e0b1a95be0af5014cf4039102",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "docs/air-extensions.md",
+        "docs/session-cursors.md",
+        "src/CodexAcpServer.ts",
+        "src/SessionRewind.ts",
+        "src/__tests__/CodexACPAgent/session-rewind.test.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
+    {
+      "name": "neutral-reasoning-efforts",
+      "originalCommit": "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
+      "commit": "9d9aaad50dc2c3cf9f5540c5f179a0408ddb230d",
+      "appliedCommit": null,
+      "disposition": "active",
+      "patchId": "2622fb58ec30b9b94258def33bfe536638c9e34d",
+      "classification": "overlap",
+      "overlappingFiles": [
+        "src/CodexAcpServer.ts"
+      ],
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    }
+  ],
+  "preservedCommits": [],
+  "upstreamWorkflowChanges": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    }
+  ],
+  "resolved": false
+}
