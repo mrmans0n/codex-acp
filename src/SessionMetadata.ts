@@ -7,6 +7,7 @@ import type {
     ThreadStatus,
 } from "./app-server/v2";
 import type {SessionInstructions} from "./ClientSystemPrompt";
+import type {ForkPointResult} from "./SessionFork";
 import type {McpStartupFailure} from "./mcp/McpStartupTracker";
 
 export function sessionHistoryMetadata(thread: Thread) {
@@ -41,6 +42,8 @@ export type SessionMetadata = SessionOptionMetadata & {
     ephemeral?: boolean,
     rewindable?: boolean,
     rolloutPath?: string | null,
+    /** The fork point that a client-neutral `session/fork` resolved. */
+    forkPoint?: ForkPointResult,
 }
 
 export type SessionMetadataWithThread = SessionMetadata & {
