@@ -1,5 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {RequestError, type SessionId, type SessionModeState} from "@agentclientprotocol/sdk/unstable";
+import {SYSTEM_PROMPT_CAPABILITY, withSessionInstructionAppend} from "./SessionInstructions";
 import {CodexEventHandler, type CompletedPlan, failureWasShownAsMessage, SessionFailureIds} from "./CodexEventHandler";
 import {AccountQuota, readAccountQuota} from "./AccountQuota";
 import {attachmentFileUri, desktopAttachmentHistory} from "./DesktopAttachmentHistory";
@@ -1128,6 +1129,8 @@ export class CodexAcpServer {
             actions: [...GOAL_CONTROL_ACTIONS],
         };
         return {
+            // The downstream session instruction append is an ACP v1 extension, see `docs/system-prompt-extension.md`.
+            ...(protocolVersion === 1 ? {systemPrompt: SYSTEM_PROMPT_CAPABILITY} : {}),
             steering: {
                 supported: true,
             },
@@ -2136,7 +2139,16 @@ export class CodexAcpServer {
         return null;
     }
 
+    /**
+     * The downstream `_meta.systemPrompt.append` of an ACP v1 session request, applied as the standard
+     * append-mode `systemPrompt`. ACP v2 has no such alias. See `docs/system-prompt-extension.md`.
+     */
+    private withV1SessionInstructionAppend<T extends object>(params: T): T {
+        return this.protocolVersion === 1 ? withSessionInstructionAppend(params) : params;
+    }
+
     async loadSession(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
+        params = this.withV1SessionInstructionAppend(params);
         return this.recovery === null
             ? await this.loadSessionOnce(params)
             : await this.recovery.trackOpen(params.sessionId, () => this.loadSessionOnce(params));
@@ -2477,6 +2489,7 @@ export class CodexAcpServer {
     }
 
     async resumeSession(params: WithAcpMcpServers<acp.ResumeSessionRequest>): Promise<LegacyResumeSessionResponse> {
+        params = this.withV1SessionInstructionAppend(params);
         return this.trackExistingSessionOpen(params, () => this.recovery === null
             ? this.resumeSessionOnce(params)
             : this.recovery.trackOpen(params.sessionId, () => this.resumeSessionOnce(params)));
@@ -2721,6 +2734,7 @@ export class CodexAcpServer {
         if (params.cursorId != null && this.isRestrictedChild(params.sessionId)) {
             throw RequestError.invalidParams(undefined, "Subagent sessions have no cursors to fork at");
         }
+        params = this.withV1SessionInstructionAppend(params);
         clientSystemPromptText(params.systemPrompt);
         this.assertSessionNotReloading(params.sessionId);
         return this.sessionIndex.forking(params.sessionId, () => this.createFork(params));
@@ -2958,6 +2972,7 @@ export class CodexAcpServer {
     async newSession(
         params: WithAcpMcpServers<acp.NewSessionRequest>,
     ): Promise<LegacyNewSessionResponse> {
+        params = this.withV1SessionInstructionAppend(params);
         if (this.providerUpdate !== null) {
             await this.waitForProviderUpdate();
         }
