@@ -178,6 +178,7 @@ export class AsyncQuestionElicitations {
         private readonly sessionId: string,
         private readonly clientCapabilities: acp.ClientCapabilities | null,
         private readonly client: AsyncQuestionClient,
+        private readonly neutralCustomAnswer = false,
     ) {}
 
     /** Cancels every open question, when the session closes or its app-server is gone. */
@@ -197,7 +198,7 @@ export class AsyncQuestionElicitations {
             mode: "form",
             message: questionTitle(questions),
             requestedSchema: {
-                ...buildUserInputSchema(questions, this.clientCapabilities, false),
+                ...buildUserInputSchema(questions, this.clientCapabilities, false, this.neutralCustomAnswer),
                 description: "Codex keeps working while you answer. Your answer continues the conversation.",
             },
             _meta: {codex: {delivery: "async"}},
