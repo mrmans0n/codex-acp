@@ -1168,11 +1168,19 @@ export class CodexAcpServer {
                 AIR_KNOWN_MODELS_KEY,
                 ...this.sessionIndex.agentCapabilities(),
             ];
+        const goalCapability = {
+            version: GOAL_EXTENSION_VERSION,
+            controlMethod: GOAL_CONTROL_METHOD,
+            actions: [...GOAL_CONTROL_ACTIONS],
+        };
         return {
             steering: {
                 supported: true,
             },
             [SESSION_READ_META_KEY]: sessionReadCapability(),
+            ...(this.capabilities.goal && !this.capabilities.airClient ? {
+                [AIR_GOAL_KEY]: goalCapability,
+            } : {}),
             ...(this.capabilities.airClient ? {
                 [JETBRAINS_META_KEY]: {
                     [AIR_META_KEY]: {
@@ -4520,7 +4528,7 @@ export class CodexAcpServer {
     private publishGoalSnapshot(sessionState: SessionState, snapshot: ThreadGoalSnapshot | null): Promise<void> {
         sessionState.currentGoal = snapshot;
         return publishGoalSessionInfo(new ACPSessionConnection(this.connection, sessionState.sessionId),
-            snapshot, sessionState.clientCapabilities.airClient);
+            snapshot, sessionState.clientCapabilities);
     }
 
     /**

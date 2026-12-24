@@ -34,6 +34,8 @@ export class ClientCapabilities {
     readonly airClient: boolean;
     /** Only AIR on ACP v1 uses the AIR tool call contract. */
     readonly airToolCallContract: boolean;
+    /** The client is AIR or declares `_meta.goal`. */
+    readonly goal: boolean;
     /** The ACP v1 chunk key, `"acpV2"` for native terminal updates, or `null` to omit terminal output. */
     readonly terminalOutputFormat: TerminalOutputKey | "acpV2" | null;
     /** The client shows `plan_update`. Other clients get the plan as agent message text. */
@@ -47,6 +49,7 @@ export class ClientCapabilities {
     private constructor(values: Omit<ClientCapabilities, "terminalOutputKey">) {
         this.airClient = values.airClient;
         this.airToolCallContract = values.airToolCallContract;
+        this.goal = values.goal;
         this.terminalOutputFormat = values.terminalOutputFormat;
         this.planUpdates = values.planUpdates;
         this.tokenUsage = values.tokenUsage;
@@ -62,6 +65,7 @@ export class ClientCapabilities {
     static from(capabilities: acp.ClientCapabilities | null | undefined): ClientCapabilities {
         const airClient = isAirClient(capabilities);
         const diffPatch = clientSupportsAirCapability(capabilities, AIR_DIFF_PATCH_KEY);
+        const goal = capabilities?._meta?.["goal"];
         const meta = capabilities?._meta;
         let terminalOutputFormat: TerminalOutputKey | null = airClient ? null : "terminal_output_delta";
         if (meta?.["terminal_output_delta"] === true) terminalOutputFormat = "terminal_output_delta";
@@ -69,6 +73,7 @@ export class ClientCapabilities {
         return new ClientCapabilities({
             airClient,
             airToolCallContract: airClient,
+            goal: airClient || (goal !== null && typeof goal === "object" && !Array.isArray(goal)),
             terminalOutputFormat,
             planUpdates: capabilities?.plan != null,
             tokenUsage: capabilities?.session?.tokenUsage != null,
@@ -90,6 +95,7 @@ export class ClientCapabilities {
         return new ClientCapabilities({
             airClient: isAirClient(capabilities),
             airToolCallContract: false,
+            goal: isAirClient(capabilities),
             terminalOutputFormat: "acpV2",
             planUpdates: true,
             tokenUsage: true,
@@ -109,4 +115,3 @@ export class ClientCapabilities {
         return hasTerminal && this.terminalOutputFormat !== null ? "terminal_output" : null;
     }
 }
-
