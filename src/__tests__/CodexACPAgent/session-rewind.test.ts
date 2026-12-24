@@ -16,6 +16,9 @@ const REWIND = "_session/rewind";
 const airCapabilities = (capabilities: string[]) => ({_meta: {jetbrains: {air: {version: 1, capabilities}}}});
 const rewindClient = {session: {cursors: {}}, ...airCapabilities(["sessionRewind"])};
 const mcpServers = [{name: "tools", type: "http", url: "http://127.0.0.1:1/mcp", headers: []}];
+/** A client that is not AIR and opts into the client-neutral `sessionRewind`. */
+const neutralClient = (sessionRewind: unknown) => ({session: {cursors: {}}, _meta: {sessionRewind}});
+const neutralRewindClient = neutralClient({version: 1});
 
 function turn(id: string, status: TurnStatus, items: ThreadItem[]): Turn {
     return {...createTurn(status, id), itemsView: "summary", items};
@@ -82,8 +85,11 @@ describe("_session/rewind", () => {
 
     const rewind = (cursorId: string, id = sessionId) => client.request(REWIND, {sessionId: id, cursorId});
 
-    it("reverts before the cursor's turn, and the cut cursor is gone", async () => {
-        await connect();
+    it.each([
+        ["an AIR client", rewindClient],
+        ["a client of the neutral form", neutralRewindClient],
+    ])("reverts before the cursor's turn, and the cut cursor is gone, for %s", async (_name, capabilities) => {
+        await connect({capabilities});
 
         await expect(rewind("before:turn-2")).resolves.toEqual({rewound: true});
 
@@ -107,6 +113,21 @@ describe("_session/rewind", () => {
         await expect(rewind("before:turn-2")).resolves.toEqual({rewound: true});
         await settle();
 
+        expect(sessionUpdates(client)).toEqual([]);
+    });
+
+    it("keeps the extension for a client of the neutral form: no session_rewound, and no standard session/rewind on v1", async () => {
+        await connect({capabilities: neutralRewindClient});
+
+        // ACP v1 has no standard `session/rewind`; the neutral form does not add it.
+        await expect(client.request("session/rewind", {sessionId, cursorId: "before:turn-2"})).rejects.toMatchObject({code: -32601});
+        expect(revertParams).toEqual([]);
+
+        await expect(rewind("before:turn-2")).resolves.toEqual({rewound: true});
+        await settle();
+
+        expect(revertParams).toEqual([{threadId: sessionId, beforeTurnId: "turn-2"}]);
+        // As for AIR: the client keeps its own history, so neither `session_rewound` nor a cleared cursor.
         expect(sessionUpdates(client)).toEqual([]);
     });
 
@@ -644,6 +665,27 @@ describe("_session/rewind, advertisement", () => {
         });
         expect(client.initialize._meta.jetbrains.air.capabilities.includes("sessionRewind")).toBe(listed);
     });
+
+    it.each([
+        ["v1, version 1", 1, {version: 1}, {version: 1}],
+        ["v1, a later version", 1, {version: 2}, {version: 1}],
+        ["v1, true", 1, true, undefined],
+        ["v1, version 0", 1, {version: 0}, undefined],
+        ["v2, version 1", 2, {version: 1}, undefined],
+    ] as const)("the neutral opt-in is answered at top level: %s", async (_name, version, optIn, advertised) => {
+        const capabilities = {_meta: {sessionRewind: optIn}};
+        client = await connectSession(version, {
+            openSession: false,
+            ...(version === 1 ? {v1ClientCapabilities: capabilities as never} : {clientCapabilities: capabilities as never}),
+        });
+        const response = await client.request("initialize", version === 1
+            ? {protocolVersion: 1, clientCapabilities: capabilities}
+            : {protocolVersion: 2, info: {name: "test", version: "1"}, capabilities});
+
+        expect(response._meta?.sessionRewind).toEqual(advertised);
+        // The client stays a non-AIR client: no AIR capability list names the rewind.
+        expect(response._meta?.jetbrains?.air?.capabilities ?? []).not.toContain("sessionRewind");
+    });
 });
 
 const paginatedThreadStart = async () => ({
@@ -664,6 +706,8 @@ describe("_session/rewind, cursor capabilities", () => {
         ["declared, paginated", rewindClient, "paginated", {fork: {}, rewind: {}}],
         ["declared, legacy history", rewindClient, "legacy", {fork: {}}],
         ["not declared", {session: {cursors: {}}, ...airCapabilities(["diffPatch"])}, "paginated", {fork: {}}],
+        ["neutral, paginated", neutralRewindClient, "paginated", {fork: {}, rewind: {}}],
+        ["neutral, malformed opt-in", neutralClient(true), "paginated", {fork: {}}],
     ] as const)("a replayed cursor, %s", async (_name, capabilities, historyMode, expected) => {
         client = await connectSession(1, {openSession: false, v1ClientCapabilities: capabilities});
         client.setCodexResponse("thread/resume", async () => ({
@@ -697,6 +741,33 @@ describe("_session/rewind, cursor capabilities", () => {
 
         expect(beforeCursors(client).map(cursor => cursor.capabilities)).toEqual([{fork: {}}]);
         await expect(client.request("session/rewind", {sessionId, cursorId: "before:turn-2"})).rejects.toMatchObject({code: -32601});
+    });
+
+    it.each([
+        ["AIR", rewindClient],
+        ["the neutral form", neutralRewindClient],
+    ] as const)("an end cursor has no rewind, the cursor before a turn has it: %s", async (_name, capabilities) => {
+        client = await connectSession(1, {
+            v1ClientCapabilities: capabilities as never,
+            codexResponses: {
+                "thread/start": async () => ({
+                    thread: {...createThread(), historyMode: "paginated"},
+                    model: "gpt-5", modelProvider: "openai", reasoningEffort: "medium", serviceTier: null,
+                }),
+            },
+        });
+        await runTurn(client, "turn-1");
+        await runTurn(client, "turn-2");
+
+        const cursors = client.wireMessages.flatMap(message => {
+            if (!("method" in message) || message.method !== "session/update") return [];
+            const {update} = message.params as SessionNotification;
+            return update.sessionUpdate === "cursor_update" ? [update] : [];
+        });
+        const endCursors = cursors.filter(cursor => cursor.cursorId.startsWith("after:"));
+        expect(endCursors.length).toBeGreaterThan(0);
+        expect(endCursors.map(cursor => cursor.capabilities)).toEqual(endCursors.map(() => ({fork: {}})));
+        expect(beforeCursors(client).map(cursor => cursor.capabilities)).toEqual([{fork: {}, rewind: {}}]);
     });
 });
 
