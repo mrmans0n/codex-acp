@@ -37,7 +37,7 @@ export class ClientCapabilities {
     readonly airToolCallContract: boolean;
     /** The client is AIR or declares `_meta.goal`. */
     readonly goal: boolean;
-    /** The client is AIR or declares `_meta["async-tasks"]`. */
+    /** AIR declares its versioned asyncTasks capability; other clients opt in with literal true. */
     readonly asyncTasks: boolean;
     /** The ACP v1 chunk key, `"acpV2"` for native terminal updates, or `null` to omit terminal output. */
     readonly terminalOutputFormat: TerminalOutputKey | "acpV2" | null;
@@ -78,7 +78,9 @@ export class ClientCapabilities {
             airClient,
             airToolCallContract: airClient,
             goal: airClient || (goal !== null && typeof goal === "object" && !Array.isArray(goal)),
-            asyncTasks: airClient || capabilities?._meta?.["async-tasks"] === true,
+            asyncTasks: airClient
+                ? clientSupportsAirCapability(capabilities, AIR_ASYNC_TASKS_KEY)
+                : capabilities?._meta?.["async-tasks"] === true,
             terminalOutputFormat,
             planUpdates: capabilities?.plan != null,
             tokenUsage: capabilities?.session?.tokenUsage != null,
