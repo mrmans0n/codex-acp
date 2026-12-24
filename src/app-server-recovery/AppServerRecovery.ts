@@ -1,4 +1,3 @@
-import {CodexHookReviewError} from "../CodexHookReview";
 import {ConnectionError, ConnectionErrors, ErrorCodes, ResponseError} from "vscode-jsonrpc/node";
 import type {CodexAcpClient} from "../CodexAcpClient";
 import type {CodexConnection} from "../CodexJsonRpcConnection";
@@ -203,6 +202,11 @@ export class AppServerRecovery<S extends RecoverableSession> {
     /** Records that the thread of `session` was loaded in the app-server of `generation`. */
     markLoaded(session: S, generation: number): void {
         this.loadedGenerations.set(session, generation);
+    }
+
+    /** Resume this session on its next use, even if the app-server is still running. */
+    markUnloaded(session: S): void {
+        this.loadedGenerations.delete(session);
     }
 
     /** The end of a resume of `sessionId` that is in flight, ignoring its result; `undefined` without one. */
@@ -673,7 +677,7 @@ export class AppServerRecovery<S extends RecoverableSession> {
     }
 
     private resumeError(sessionId: string, error: unknown, client: CodexAcpClient): unknown {
-        if (isAppServerUnavailableError(error) || error instanceof CodexHookReviewError) return error;
+        if (isAppServerUnavailableError(error)) return error;
         const mapped = this.mapError(error, client);
         if (mapped !== error) return mapped;
         if (isMissingRolloutError(error)) {

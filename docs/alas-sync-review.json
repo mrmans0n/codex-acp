@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "fromTag": "v2.15.0",
-  "toTag": "v2.16.1",
-  "toCommit": "39db6945183e308712631e1f2ecec94f2ce4139c",
+  "fromTag": "v2.16.1",
+  "toTag": "v2.18.0",
+  "toCommit": "17f365649b0fdda2a473268d67d3b62ad8539430",
   "canonicalHead": null,
   "patches": [
     {
@@ -16,16 +16,15 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/CodexEventHandler.ts"
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts and src/CodexEventHandler.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Upstream does not touch goal events, goalSessionInfoUpdate, GoalExtension or the thread/goal methods; its edits in these files are #874's prompt-turn completion and #899's rewind. #899 makes `_session/goal` set and resume fail with -32600 while a rewind runs, for AIR and the neutral opt-in alike, which is upstream's rule for every goal client. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/thread-goal-events.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -37,17 +36,17 @@
       "patchId": "154f8ddca331a47e1050178e0159d3b2bb361859",
       "classification": "overlap",
       "overlappingFiles": [
-        "src/CodexAcpServer.ts"
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/tool-calls/tool-call-contract.test.ts",
+        "src/async-tasks/CodexBackgroundTasks.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Upstream does not touch the async task extension, the background task spawn gate or createAsyncTasks. The standard session/rewind ends the session's async tasks as stopped (asyncTasks.finishAll), the same for AIR and the provider-neutral form; `_session/rewind` still refuses while background work runs. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/async-tasks.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -63,21 +62,19 @@
         "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts and src/__tests__/CodexACPAgent/CodexAcpClient.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. The pre-prompt goal subscription, its app-server binding and its recovery path are unchanged; the hunks are disjoint from #900's openCodexSession refactor and #896's skill-root changes in the client test. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "session-system-prompt-append",
       "originalCommit": "fc0eb68e9be4d407397cd6bf22620f304afaab96",
-      "commit": "8ceb35d4a7e06a8da42520f6eed9210f9befbb36",
-      "appliedCommit": "8ceb35d4a7e06a8da42520f6eed9210f9befbb36",
+      "commit": "8ded4cb0d6eb7dab0301b44542585a8be1e5ad97",
+      "appliedCommit": "8ded4cb0d6eb7dab0301b44542585a8be1e5ad97",
       "disposition": "active",
-      "patchId": "79e3b52790d16a0388571fc14f3c2d297637266c",
+      "patchId": "ff054f1c62f5052aabce94e3addc3ed761445c91",
       "classification": "overlap",
       "overlappingFiles": [
         "README.md",
@@ -85,74 +82,95 @@
         "src/CodexAcpClient.ts",
         "src/CodexAcpServer.ts",
         "src/SessionFork.ts",
+        "src/__tests__/CodexACPAgent/data/initialize-v1-routed-response.json",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
         "src/__tests__/acp-test-utils.ts",
         "src/__tests__/scenarios/baseline.ts",
+        "src/__tests__/scenarios/data/air/agent-message-and-reasoning.jsonl",
+        "src/__tests__/scenarios/data/air/background-terminal.jsonl",
+        "src/__tests__/scenarios/data/air/collab-agent.jsonl",
+        "src/__tests__/scenarios/data/air/collab-controls.jsonl",
+        "src/__tests__/scenarios/data/air/command-approval.jsonl",
+        "src/__tests__/scenarios/data/air/command-failed.jsonl",
         "src/__tests__/scenarios/data/air/command-output-stdin.jsonl",
-        "src/__tests__/scenarios/data/air/history-replay.jsonl"
+        "src/__tests__/scenarios/data/air/command-without-streamed-output.jsonl",
+        "src/__tests__/scenarios/data/air/context-compaction.jsonl",
+        "src/__tests__/scenarios/data/air/dynamic-tool.jsonl",
+        "src/__tests__/scenarios/data/air/file-change-approval.jsonl",
+        "src/__tests__/scenarios/data/air/file-changes.jsonl",
+        "src/__tests__/scenarios/data/air/fuzzy-file-search.jsonl",
+        "src/__tests__/scenarios/data/air/goal-update.jsonl",
+        "src/__tests__/scenarios/data/air/guardian-review.jsonl",
+        "src/__tests__/scenarios/data/air/history-replay.jsonl",
+        "src/__tests__/scenarios/data/air/image-generation.jsonl",
+        "src/__tests__/scenarios/data/air/image-view.jsonl",
+        "src/__tests__/scenarios/data/air/late-subagent-update.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-elicitation.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-startup-failure.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-tool-approval.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-tool.jsonl",
+        "src/__tests__/scenarios/data/air/mcp-url-elicitation.jsonl",
+        "src/__tests__/scenarios/data/air/native-subagent-session.jsonl",
+        "src/__tests__/scenarios/data/air/nested-subagent-session.jsonl",
+        "src/__tests__/scenarios/data/air/network-and-sandbox-approval.jsonl",
+        "src/__tests__/scenarios/data/air/plan-deltas-and-turn-plan.jsonl",
+        "src/__tests__/scenarios/data/air/plan-review-permission.jsonl",
+        "src/__tests__/scenarios/data/air/plan-stream.jsonl",
+        "src/__tests__/scenarios/data/air/read-search-list.jsonl",
+        "src/__tests__/scenarios/data/air/subagent-activity.jsonl",
+        "src/__tests__/scenarios/data/air/web-search.jsonl"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "8ded4cb0d6eb7dab0301b44542585a8be1e5ad97",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through README.md, docs/air-extensions.md, src/CodexAcpServer.ts, src/__tests__/acp-test-utils.ts, the scenario baseline and two AIR recordings. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #900 drops withSystemPromptUpdate and folds the system prompt reload into trackExistingSessionOpen(request): the adaptation keeps upstream's resumeSession body and adds the patch's line, so the ACP v1 `_meta.systemPrompt.append` becomes the standard append-mode systemPrompt before upstream's change detection reads the request. The compatibility notes keep #821's bug-fix line next to the feature line. #900 makes CodexAcpClient.loadSession take SessionRestoreOptions; the native test passes {instructions} (TS2345 with the old call). The recordings merge cleanly (#821 changes other lines); the AIR golden snapshots byte-compare them. Other added and removed lines equal 8ceb35d. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/SessionInstructions.test.ts",
-          "src/__tests__/CodexACPAgent/session-instructions.test.ts",
-          "src/__tests__/CodexACPAgent/session-instructions-native.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-session-index",
       "originalCommit": "bf6dd64df0bf990d6528ceaa62c5ba94c8ba9cb0",
-      "commit": "0af70080fc309bd274606524eb0559ecd9edc19e",
-      "appliedCommit": "0af70080fc309bd274606524eb0559ecd9edc19e",
+      "commit": "c3a459c83180b1c54cc65a477ad27f20be1018ed",
+      "appliedCommit": "c3a459c83180b1c54cc65a477ad27f20be1018ed",
       "disposition": "active",
-      "patchId": "31a43dc8e9b7cd622046721958fad510143c900b",
+      "patchId": "91f73a7feb26207953e9665677c5d6e5af4a144f",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
-        "src/CodexAcpServer.ts"
+        "src/CodexAcpServer.ts",
+        "src/SessionIndex.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/tool-calls/tool-call-contract.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "c3a459c83180b1c54cc65a477ad27f20be1018ed",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md and src/CodexAcpServer.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Context only: #902 removes the booleanConfigOptionsSupported assignment next to the patch's sessionIndex.configure(capabilities, {neutral: version === 1}) call in initializeClient. Upstream changes no session index file. The sorted added and removed lines equal 0af7008. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/session-index.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-codex-hook-review",
       "originalCommit": "4d4340534856c343cb68a295a9d48177cf079ee7",
-      "commit": "f6bfbeef72fb7a9d41a263b67326692dcbf692ee",
-      "appliedCommit": "f6bfbeef72fb7a9d41a263b67326692dcbf692ee",
+      "commit": "fd782b5526eb7ac14b6dbd24f552ae0edab853bc",
+      "appliedCommit": "fd782b5526eb7ac14b6dbd24f552ae0edab853bc",
       "disposition": "active",
-      "patchId": "9b534b0193bc27c8b269940ecba02ccc055d6614",
+      "patchId": "506cf66032ee94c6b7d975287f0c217f81f4d4b4",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/AcpAgentRouter.ts",
         "src/CodexAcpServer.ts",
         "src/CodexAppServerClient.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
         "src/__tests__/app-server-recovery/recovery.test.ts",
-        "src/__tests__/scenarios/client-profiles.test.ts"
+        "src/app-server-recovery/AppServerRecovery.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "fd782b5526eb7ac14b6dbd24f552ae0edab853bc",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/AcpAgentRouter.ts, src/CodexAcpServer.ts, src/CodexAppServerClient.ts, the recovery test and client-profiles.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #900 changes the resumeSession and forkSession bodies the patch wraps in hookReview.run: the adaptation keeps the wrappers (resumeSessionReviewed) with upstream's bodies, and the review still runs before the open. #896 no longer calls skills/extraRoots/set, the request the patch's 'rechecks the review after async session configuration before dispatch' test held pending; the test now holds newSession's config/read, the remaining async configuration step before thread/start (both cases pass; holding the removed request fails both). Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/app-server-recovery/recovery.test.ts",
-          "src/__tests__/scenarios/client-profiles.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -170,12 +188,10 @@
         "src/__tests__/app-server-recovery/recovery.test.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpClient.ts, src/CodexAcpServer.ts, src/CodexAppServerClient.ts and the recovery test. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. The goal-turn and provider fences of the hook execution gate are unchanged; upstream's edits in these files are #896's skill roots, #900's MCP refresh and #899's rewind, in other hunks. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/app-server-recovery/recovery.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -188,8 +204,15 @@
       "classification": "absorbed",
       "overlappingFiles": [
         "README.md",
+        "src/ACPSessionConnection.ts",
         "src/CodexAcpServer.ts",
-        "src/CodexEventHandler.ts"
+        "src/CodexAsyncQuestions.ts",
+        "src/CodexEventHandler.ts",
+        "src/__tests__/CodexACPAgent/agent-message-events.test.ts",
+        "src/__tests__/CodexACPAgent/async-questions.test.ts",
+        "src/__tests__/CodexACPAgent/tool-calls-and-messages-v2.test.ts",
+        "src/__tests__/CodexACPAgent/v2-resume-replay.test.ts",
+        "src/__tests__/CodexAsyncQuestions.test.ts"
       ],
       "resolution": {
         "action": "drop",
@@ -207,10 +230,10 @@
     {
       "name": "neutral-fork-point",
       "originalCommit": "fc9a61e080134d623df7e67e8fd8eb8729da875a",
-      "commit": "e950fd1e5afff3d5523d18cf048fdf40b696f767",
-      "appliedCommit": "e950fd1e5afff3d5523d18cf048fdf40b696f767",
+      "commit": "5940972e0b2741ff9684396ee646e0a72a9a10d4",
+      "appliedCommit": "5940972e0b2741ff9684396ee646e0a72a9a10d4",
       "disposition": "active",
-      "patchId": "ce9368f6648d4ca86be29714316a6cda10095192",
+      "patchId": "5bfbbd5c07d771cd10124c44c96175e09eb0e768",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
@@ -218,20 +241,14 @@
         "src/SessionFork.ts",
         "src/SessionMetadata.ts",
         "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-        "src/__tests__/CodexACPAgent/session-fork.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
         "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "5940972e0b2741ff9684396ee646e0a72a9a10d4",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts, src/SessionFork.ts, src/SessionMetadata.ts and four test files. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #902 removes booleanConfigOptionsSupported next to the patch's field and opt-in read (context). #890/#900 open a fork through openCodexSession: the patch's onForked callback now gets opened.sessionMetadata, so the fork response keeps `_meta.forkPoint`. #900 replaces assertInstructionsReady with assertSessionNotReloading; the not-negotiated check still runs first. #896 drops refreshSkills from the fork (the source session's skill roots are copied) and the patch's client test no longer mocks the removed skillsExtraRootsSet. Red proofs: without onForked four fork point tests fail; without the not-negotiated check the v2 rejection test fails. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-fork.test.ts",
-          "src/__tests__/CodexACPAgent/session-lifecycle-v2.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -245,49 +262,41 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/load-session.test.ts"
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/load-session.test.ts",
+        "src/__tests__/tool-calls/tool-call-contract.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts and load-session.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Upstream does not touch FileChangeReporter, GitPatch or the diff patch capability; #898/#907 change other cases of load-session.test.ts. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/file-change-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/load-session.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-session-failure",
       "originalCommit": "2a1384e5b60358a0da0145c17e467d31485743c2",
-      "commit": "7df8a865e460ce0d64027f0e489345602f668407",
-      "appliedCommit": "7df8a865e460ce0d64027f0e489345602f668407",
+      "commit": "f050c0a2996f671aad32dc371c7a39dcf1b798e2",
+      "appliedCommit": "f050c0a2996f671aad32dc371c7a39dcf1b798e2",
       "disposition": "active",
-      "patchId": "f304fb9d82f736758b67e91b1df1f343e28ec318",
+      "patchId": "3a05ca078abce4107cde9b8a788835ee38604631",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
         "src/CodexEventHandler.ts",
-        "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
-        "src/__tests__/acp-test-utils.ts"
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/session-notices.test.ts",
+        "src/__tests__/acp-test-utils.ts",
+        "src/__tests__/tool-calls/tool-call-contract.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "f050c0a2996f671aad32dc371c7a39dcf1b798e2",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts, src/CodexEventHandler.ts, auth-error-events.test.ts, acp-test-utils.ts and structured-failures-v2.test.ts (renamed by #874 to structured-failures.test.ts). Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #874 rejects a terminal ACP v1 provider failure with -32603 only when the client has no typed session failures (`!supportsTypedSessionFailures`). The neutral opt-in sets sessionFailureFormat 'neutral', so supportsTypedSessionFailures stays true and an opted-in client (Alas) keeps the failure record instead of the rejection, as AIR does. #874 also renames structured-failures-v2.test.ts, where the patch adds its v2 test; a retained pick would change the renamed path, outside the ledger files, and its binding would not be recognised on a rerun (canonical-sync-merge-commits). The adaptation leaves upstream's file untouched and moves the same test (same capabilities, failure, assertions and snapshots) into typed-session-failure-wire.test.ts, which the original commit already changes. Red proofs: limiting typed failures to AIR fails 23 neutral failure tests; letting ACP v2 select the neutral form fails both moved cases. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/auth-error-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-notices.test.ts",
-          "src/__tests__/CodexACPAgent/typed-session-failure-wire.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -300,45 +309,38 @@
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
-        "src/CodexAcpServer.ts"
+        "src/CodexAcpServer.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/tool-calls/tool-call-contract.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md and src/CodexAcpServer.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Upstream does not touch the agent file change report or its capability. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/AgentFileChangeReport.test.ts",
-          "src/__tests__/CodexACPAgent/agent-file-change-report.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/tool-calls/tool-call-contract.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-permission-presentation",
       "originalCommit": "295ebe128a39c2c54be3619106799693f22dd0e5",
-      "commit": "bd674c9a966d78b7ad2732c246d247aa7c1403b2",
-      "appliedCommit": "bd674c9a966d78b7ad2732c246d247aa7c1403b2",
+      "commit": "0bd86eca7418e2083682a54ce8a0c0a7c02edaa4",
+      "appliedCommit": "0bd86eca7418e2083682a54ce8a0c0a7c02edaa4",
       "disposition": "active",
-      "patchId": "92f2558dccd7668e1842258c457696e0392e16ed",
+      "patchId": "54051f19d067d8f303d98b13c387af8da036b986",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/approval-events.test.ts"
+        "src/CodexAsyncQuestions.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "0bd86eca7418e2083682a54ce8a0c0a7c02edaa4",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts and approval-events.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Context only: #821 adds a commandExecutionItem import on the line of the patch's test imports; both are kept. #821 changes the rawInput of a command approval, not its metadata, and the `_meta.permissionPresentation` record carries no command text. The sorted added and removed lines equal bd674c9. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/approval-events.test.ts",
-          "src/__tests__/CodexACPAgent/elicitation-events.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -352,43 +354,38 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/session-config-options.test.ts"
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/session-config-options.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts and session-config-options.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. The recommended value marks only the model and reasoning effort options; #902's speed select and #898's saved model and effort on reopen keep the same recommendation inputs. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/session-config-options.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-command-presentation",
       "originalCommit": "ab965a0e99d047da935fed6bc107f8564e3df250",
-      "commit": "330917e78a524c3150d4a21edc0fa79816648d95",
-      "appliedCommit": "330917e78a524c3150d4a21edc0fa79816648d95",
+      "commit": "3f8a6480410b68d2142027f7f37903c8646fa1c1",
+      "appliedCommit": "3f8a6480410b68d2142027f7f37903c8646fa1c1",
       "disposition": "active",
-      "patchId": "18102386b7469de897986e872d1cd7e1de1159da",
+      "patchId": "f31a4f019cb596282fd54743f24ddd9cefe3bf80",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
         "src/CodexCommands.ts",
-        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts"
+        "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "3f8a6480410b68d2142027f7f37903c8646fa1c1",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts, src/CodexCommands.ts and CodexAcpClient.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Context only: #896 removes createSkillsListParams (skills now come from listSessionSkills), the lines above the patch's buildAvailableCommands(skillsEntries, capabilities) signature. Skill commands still get the neutral `_meta.commandPresentation` record. The sorted added and removed lines equal 330917e. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/CodexAcpClient.test.ts",
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -402,27 +399,25 @@
       "overlappingFiles": [
         "docs/air-extensions.md",
         "src/CodexAcpServer.ts",
-        "src/__tests__/CodexACPAgent/v2-prompt-harness.ts"
+        "src/__tests__/CodexACPAgent/initialize.test.ts",
+        "src/__tests__/CodexACPAgent/prompt-suggestions.test.ts",
+        "src/__tests__/CodexACPAgent/v2-prompt-harness.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, src/CodexAcpServer.ts and v2-prompt-harness.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. Upstream does not touch PromptSuggestionGenerator or the prediction gate; #899 clears a pending prediction on a rewind for every client, and #874 changes other lines of the v2 prompt harness. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/initialize-v2.test.ts",
-          "src/__tests__/CodexACPAgent/initialize.test.ts",
-          "src/__tests__/CodexACPAgent/prompt-suggestions.test.ts",
-          "src/__tests__/PromptSuggestionGenerator.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "name": "neutral-session-rewind",
       "originalCommit": "ebb1cce3215c0560d39ba05af0e6d69de0260a5d",
-      "commit": "357095cfc796654603a7c4d9f033272959f6844d",
-      "appliedCommit": "357095cfc796654603a7c4d9f033272959f6844d",
+      "commit": "a0518d2beed084d791467f0ac890a5c180a93fc5",
+      "appliedCommit": "a0518d2beed084d791467f0ac890a5c180a93fc5",
       "disposition": "active",
-      "patchId": "fe04569e38e1edca9ff4f0ac2cf00230ff51e194",
+      "patchId": "a509f3d83c87d48e0b1a95be0af5014cf4039102",
       "classification": "overlap",
       "overlappingFiles": [
         "docs/air-extensions.md",
@@ -432,13 +427,10 @@
         "src/__tests__/CodexACPAgent/session-rewind.test.ts"
       ],
       "resolution": {
-        "action": "adapt",
-        "commit": "a0518d2beed084d791467f0ac890a5c180a93fc5",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through docs/air-extensions.md, docs/session-cursors.md, src/CodexAcpServer.ts, src/SessionRewind.ts and session-rewind.test.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #899 adds the standard session/rewind (ACP v1 and v2, gated on the standard session.rewind capability) and renames supportsSessionRewind to supportsAirSessionRewind, used by the AIR capability list, `_session/rewind` and cursorForClient. The adaptation keeps upstream's name with the patch's body (AIR or the neutral `_meta.sessionRewind` opt-in on v1), so every call site behaves as before the sync: a neutral client gets the initialize `_meta.sessionRewind`, `rewind` on the cursors before a turn, and `_session/rewind` with its `rewound: false` refusals and no session_rewound update; the standard method stays method-not-found without session.rewind. Docs name both. A new test pins that; red proofs: upstream's AIR-only body fails four neutral tests, opening session/rewind to the neutral form or giving `_session/rewind` the standard updates fails the new test. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/session-rewind.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
@@ -450,74 +442,46 @@
       "patchId": "2622fb58ec30b9b94258def33bfe536638c9e34d",
       "classification": "overlap",
       "overlappingFiles": [
-        "src/CodexAcpServer.ts"
+        "src/CodexAcpServer.ts",
+        "src/tool-calls/ClientCapabilities.ts"
       ],
       "resolution": {
-        "action": "retain",
+        "action": null,
         "automatic": false,
-        "rationale": "Overlap through src/CodexAcpServer.ts. Upstream v2.15.0..v2.16.1: #890 session permissions kept on resume and fork, #896 skills of additional directories per session (no skills/extraRoots/set, no refreshSkills on fork), #874 terminal ACP v1 provider failures rejected with -32603 for clients without typed session failures, #899 standard session/rewind for ACP v1 and v2 (ACP SDK 2.15), #900 client MCP servers refreshed and system prompt reload folded into trackExistingSessionOpen(request), #898 saved model and reasoning effort kept on reopen, #902 speed as one select (Standard/Fast/Ultrafast), #903 configured sandbox permissions kept, #906 Codex 0.178.0, #907 embedded images replayed as image blocks, #886 subagent replay without reasoning effort, #821 the executed command in command and approval rawInput, #908 workflow pin bumps. #898 keeps the saved model and reasoning effort on reopen; the patch only names each model's effort levels in the neutral `_meta.reasoningEfforts` record of the model option, which #898 and #902 do not touch. The original commit replays cleanly. Typecheck, npm test, test:integration, test:maintenance, bundle:all, build and pack pass on the integration.",
-        "tests": [
-          "src/__tests__/CodexACPAgent/model-reasoning-efforts.test.ts"
-        ]
+        "rationale": "",
+        "tests": []
       }
     }
   ],
   "preservedCommits": [],
-  "downstreamCommits": [
-    {
-      "commit": "5bd3d59676f4d2e913e0e4d91414f1cea96e9361",
-      "subject": "chore: retain downstream workflows for review (adapted to v2.8.0)",
-      "patchId": "00ee9a16b1815b89562793af2cb0ce1615592fbc",
-      "equivalentCommits": [
-        "1f0cc083ce884f7aa2cecde23d19fbaad9c65da8",
-        "0995d8b88c2d5194ebbded73b9a3e21d5ebd376c",
-        "07aac3bfdf1d78722d3843cc18134b169c72eebd",
-        "3bd3806fab146527a0fd43b3c1fd976fc955605f",
-        "0073a199aee510382f6ad9b262655433a7f8410a",
-        "4697767bee669a57901be286471b6e102a67a340",
-        "5dce7e62bb117c159ea85e9e6e47ca436ae23b47",
-        "b0b69890e3d47ec9763a19c7997fe915748883f1"
-      ],
-      "resolution": {
-        "action": "adapt",
-        "commit": "90e1232b286b52ed7068d8a09d9d092b809da787",
-        "automatic": false,
-        "rationale": "5bd3d59 (the v2.8.0 adaptation of the review-only workflow-retention commit efa9296) pins openai/codex-action in codex-update.yml over the v1.14 line; #908 changes that line to v1.15, so the pick conflicted. The adaptation keeps 5bd3d59's result with upstream's v1.15 line as the replaced context (git checkout --theirs), so later workflow commits apply as before; the candidate's .github/workflows tree is restored to alas at the end. It touches only 5bd3d59's four workflow files.",
-        "tests": [
-          "scripts/sync-candidate.test.mjs",
-          "scripts/verify-sync-source-review.test.mjs",
-          "scripts/downstream-patches.test.mjs"
-        ]
-      }
-    }
-  ],
   "upstreamWorkflowChanges": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "resolution": {
+        "action": null,
+        "automatic": false,
+        "rationale": "",
+        "tests": []
+      }
+    },
     {
       "path": ".github/workflows/codex-update.yml",
       "resolution": {
-        "action": "retain-downstream",
+        "action": null,
         "automatic": false,
-        "rationale": "Upstream #908 bumps openai/codex-action 1.14 -> 1.15 in codex-update.yml and release-please-action 5.0.0 -> 5.0.2 in publish.yml. The candidate keeps the alas workflows (restoreWorkflowTree; the publication verifier requires the source's .github/workflows tree to equal alas). Mirroring the pin bumps into alas is a separate automation/* pull request after the sync.",
-        "tests": [
-          "scripts/sync-candidate.test.mjs",
-          "scripts/verify-sync-source-review.test.mjs",
-          "scripts/downstream-patches.test.mjs"
-        ]
+        "rationale": "",
+        "tests": []
       }
     },
     {
       "path": ".github/workflows/publish.yml",
       "resolution": {
-        "action": "retain-downstream",
+        "action": null,
         "automatic": false,
-        "rationale": "Upstream #908 bumps openai/codex-action 1.14 -> 1.15 in codex-update.yml and release-please-action 5.0.0 -> 5.0.2 in publish.yml. The candidate keeps the alas workflows (restoreWorkflowTree; the publication verifier requires the source's .github/workflows tree to equal alas). Mirroring the pin bumps into alas is a separate automation/* pull request after the sync.",
-        "tests": [
-          "scripts/sync-candidate.test.mjs",
-          "scripts/verify-sync-source-review.test.mjs",
-          "scripts/downstream-patches.test.mjs"
-        ]
+        "rationale": "",
+        "tests": []
       }
     }
   ],
-  "resolved": true
+  "resolved": false
 }

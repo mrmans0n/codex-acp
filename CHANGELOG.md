@@ -1,5 +1,56 @@
 # Changelog
 
+## [2.18.0](https://github.com/agentclientprotocol/codex-acp/compare/v2.17.0...v2.18.0) (2026-12-24)
+
+
+### Features
+
+* report token usage per model call with ACP SDK 2.16 ([#936](https://github.com/agentclientprotocol/codex-acp/issues/936)) ([a27b886](https://github.com/agentclientprotocol/codex-acp/commit/a27b886c94eb50613a2cb059fdc7a0d7cdfbd1d0))
+
+
+### Bug Fixes
+
+* hold live updates from receipt of a v2 replay request ([#939](https://github.com/agentclientprotocol/codex-acp/issues/939)) ([835ed21](https://github.com/agentclientprotocol/codex-acp/commit/835ed2108083676336f33b87c383a7681b90a74f))
+* keep an open session working when reopening it fails ([#933](https://github.com/agentclientprotocol/codex-acp/issues/933)) ([56511f4](https://github.com/agentclientprotocol/codex-acp/commit/56511f41b7f0cc3784aefd678c8fce4e7bee5f19))
+* keep auth status updates ordered with query responses ([#940](https://github.com/agentclientprotocol/codex-acp/issues/940)) ([bde605c](https://github.com/agentclientprotocol/codex-acp/commit/bde605cf1483722968dbb0df209c1770f2fcbc21))
+* keep CODEX_CONFIG per-tool settings for an MCP server the client hands over ([#875](https://github.com/agentclientprotocol/codex-acp/issues/875)) ([14a7181](https://github.com/agentclientprotocol/codex-acp/commit/14a71812a1dde7fa95a6122e64b85565f512c7af))
+* recover command output missed during streaming ([#830](https://github.com/agentclientprotocol/codex-acp/issues/830)) ([84b0f79](https://github.com/agentclientprotocol/codex-acp/commit/84b0f79d6ef19cf29c34e36ea1d864ec70412a9c))
+* recover from interrupted session loads and resumes ([#943](https://github.com/agentclientprotocol/codex-acp/issues/943)) ([b848ac0](https://github.com/agentclientprotocol/codex-acp/commit/b848ac04dc42d79dbea1437e971fce343322bbe9))
+* reject session options when the capability is disabled ([#938](https://github.com/agentclientprotocol/codex-acp/issues/938)) ([8a0ca33](https://github.com/agentclientprotocol/codex-acp/commit/8a0ca33b8e72290b83679af90c5ff2add1f4783f))
+* report lost prompt notifications after draining the turn ([#928](https://github.com/agentclientprotocol/codex-acp/issues/928)) ([267cba5](https://github.com/agentclientprotocol/codex-acp/commit/267cba5cc8f89106287810f4ddcf3132792c3e4f))
+* return invalid params for rejected session list cursors ([#937](https://github.com/agentclientprotocol/codex-acp/issues/937)) ([20e9836](https://github.com/agentclientprotocol/codex-acp/commit/20e983686eca5c67dadd6c959297d51915594798))
+* stop active subagents when an ACP v1 prompt is cancelled ([#935](https://github.com/agentclientprotocol/codex-acp/issues/935)) ([1d1d8b3](https://github.com/agentclientprotocol/codex-acp/commit/1d1d8b35ed4d2c0710d14c80f6d7742d1c625e1c))
+* update codex to 0.180.0 ([#942](https://github.com/agentclientprotocol/codex-acp/issues/942)) ([a811b83](https://github.com/agentclientprotocol/codex-acp/commit/a811b83039dbd03ad4f49bb7d0f2bb19d8283202))
+
+## [2.17.0](https://github.com/agentclientprotocol/codex-acp/compare/v2.16.2...v2.17.0) (2026-12-22)
+
+
+### Features
+
+* declare the minimum supported Codex version ([#927](https://github.com/agentclientprotocol/codex-acp/issues/927)) ([a356d97](https://github.com/agentclientprotocol/codex-acp/commit/a356d97b1ed61302e8c82409af337c88700e2631))
+* report Codex sleep items as ACP tool calls ([#916](https://github.com/agentclientprotocol/codex-acp/issues/916)) ([6f9a4b9](https://github.com/agentclientprotocol/codex-acp/commit/6f9a4b9c4e2b5a88f4b425f23a21701a50dc7444))
+* support ephemeral ACP sessions ([#391](https://github.com/agentclientprotocol/codex-acp/issues/391)) ([b8f3f22](https://github.com/agentclientprotocol/codex-acp/commit/b8f3f224b2b44d0076650beb026e42525ec7e2cc))
+* support host-provided sandboxes with user approvals ([#925](https://github.com/agentclientprotocol/codex-acp/issues/925)) ([c84a6a4](https://github.com/agentclientprotocol/codex-acp/commit/c84a6a47af7c1f3dad93836449acbe3eef93deac))
+
+
+### Bug Fixes
+
+* deliver async question forms after session resume ([#838](https://github.com/agentclientprotocol/codex-acp/issues/838)) ([611b381](https://github.com/agentclientprotocol/codex-acp/commit/611b381b8c01c54f1b1ba1c2fa7a2a9d94c96b31))
+* find sessions through symlinked working directories ([#785](https://github.com/agentclientprotocol/codex-acp/issues/785)) ([9460f13](https://github.com/agentclientprotocol/codex-acp/commit/9460f13a1f99c0033cc223e8467f23dea1b550ca))
+* keep a selected mode when a session reopens before its next prompt ([#926](https://github.com/agentclientprotocol/codex-acp/issues/926)) ([9a298a8](https://github.com/agentclientprotocol/codex-acp/commit/9a298a8976d1bacee7f3fda98aa14b041771092a))
+* run commands in symlinked workspaces on macOS ([#929](https://github.com/agentclientprotocol/codex-acp/issues/929)) ([5eab494](https://github.com/agentclientprotocol/codex-acp/commit/5eab494b92b2dc92a65faffb383cd092a537c19f))
+* wait for session MCP servers to stop on close ([#922](https://github.com/agentclientprotocol/codex-acp/issues/922)) ([a457d7b](https://github.com/agentclientprotocol/codex-acp/commit/a457d7b679e8dfde0ef12021933d54c969786a93))
+
+## [2.16.2](https://github.com/agentclientprotocol/codex-acp/compare/v2.16.1...v2.16.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* apply the selected permission mode to new and resumed goals ([#920](https://github.com/agentclientprotocol/codex-acp/issues/920)) ([46928f4](https://github.com/agentclientprotocol/codex-acp/commit/46928f477714a96ad56c4825f5010d50f0a5cc77))
+* keep configured writable roots under managed permission allowlists ([#918](https://github.com/agentclientprotocol/codex-acp/issues/918)) ([cf510f7](https://github.com/agentclientprotocol/codex-acp/commit/cf510f78f72b050bb3e2de3ce5d25d347d89d66c))
+* stop foreground commands when cancelling a turn ([#921](https://github.com/agentclientprotocol/codex-acp/issues/921)) ([84cb5d1](https://github.com/agentclientprotocol/codex-acp/commit/84cb5d1dc2efe263efe5ba2421ca82ee9ebbcc55))
+* update codex to 0.179.0 ([#913](https://github.com/agentclientprotocol/codex-acp/issues/913)) ([4acceb4](https://github.com/agentclientprotocol/codex-acp/commit/4acceb465c59b8352b626c4aed3b25fbe0db8950))
+
 ## [2.16.1](https://github.com/agentclientprotocol/codex-acp/compare/v2.16.0...v2.16.1) (2026-12-16)
 
 

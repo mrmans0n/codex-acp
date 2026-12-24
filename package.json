@@ -3,7 +3,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "2.16.1",
+  "version": "2.18.0",
   "description": "",
   "main": "dist/index.js",
   "bin": {
@@ -40,7 +40,6 @@
     "release:preflight": "bash scripts/release-preflight.sh",
     "test": "vitest run --no-file-parallelism --retry=2 --exclude 'src/__tests__/integration/**' --exclude '**/node_modules/**' --exclude '**/.git/**'",
     "test:integration": "vitest run --no-file-parallelism --hookTimeout=30000 src/__tests__/integration",
-    "test:maintenance": "vitest run --no-file-parallelism scripts/*.test.mjs",
     "test:e2e": "npm run build && RUN_E2E_TESTS=true vitest run --no-file-parallelism --retry=2 src/__tests__/CodexACPAgent/e2e",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p examples/tsconfig.json",
@@ -59,6 +58,7 @@
   "author": "Agent Client Protocol",
   "license": "Apache-2.0",
   "type": "module",
+  "minimumCodexVersion": "0.166.0",
   "devDependencies": {
     "@types/cross-spawn": "^6.0.6",
     "@types/node": "^26.1.0",
@@ -70,8 +70,8 @@
     "vitest": "^5.0.1"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "~2.15.0",
-    "@openai/codex": "^0.178.0",
+    "@agentclientprotocol/sdk": "~2.16.0",
+    "@openai/codex": "^0.180.0",
     "cross-spawn": "^7.0.6",
     "diff": "^9.0.0",
     "open": "^11.0.1",
