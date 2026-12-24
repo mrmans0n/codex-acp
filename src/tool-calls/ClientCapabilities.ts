@@ -16,6 +16,7 @@ import {
     clientRequestsNeutralPresentation,
     NEUTRAL_PERMISSION_PRESENTATION_META_KEY,
     NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY,
+    NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY,
 } from "../permissions/metadata";
 
 /** The ACP v1 metadata key for a command output chunk. */
@@ -64,6 +65,8 @@ export class ClientCapabilities {
     readonly neutralPermissionPresentation: boolean;
     /** A question's note field carries `_meta.questionCustomAnswer`. Only ACP v1 reads the opt-in. */
     readonly neutralQuestionCustomAnswer: boolean;
+    /** Model and effort selectors carry `_meta.recommendedConfigValue`. Only ACP v1 reads the opt-in. */
+    readonly neutralRecommendedConfigValue: boolean;
 
     private constructor(values: Omit<ClientCapabilities, "terminalOutputKey">) {
         this.airClient = values.airClient;
@@ -80,6 +83,7 @@ export class ClientCapabilities {
         this.permissionPromptFields = values.permissionPromptFields;
         this.neutralPermissionPresentation = values.neutralPermissionPresentation;
         this.neutralQuestionCustomAnswer = values.neutralQuestionCustomAnswer;
+        this.neutralRecommendedConfigValue = values.neutralRecommendedConfigValue;
     }
 
     /**
@@ -122,6 +126,7 @@ export class ClientCapabilities {
             permissionPromptFields: false,
             neutralPermissionPresentation: clientRequestsNeutralPresentation(capabilities, NEUTRAL_PERMISSION_PRESENTATION_META_KEY),
             neutralQuestionCustomAnswer: clientRequestsNeutralPresentation(capabilities, NEUTRAL_QUESTION_CUSTOM_ANSWER_META_KEY),
+            neutralRecommendedConfigValue: clientRequestsNeutralPresentation(capabilities, NEUTRAL_RECOMMENDED_CONFIG_VALUE_META_KEY),
         });
     }
 
@@ -150,6 +155,7 @@ export class ClientCapabilities {
             // A v2 request has its own title and description, so v2 ignores both client-neutral opt-ins.
             neutralPermissionPresentation: false,
             neutralQuestionCustomAnswer: false,
+            neutralRecommendedConfigValue: false,
         });
     }
 
