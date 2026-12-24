@@ -1,5 +1,6 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
 import {
+    AIR_ASYNC_TASKS_KEY,
     AIR_DIFF_PATCH_KEY,
     AIR_PLAN_CONTENT_DELTA_KEY,
     AIR_RAW_INPUT_RENDERING_KEY,
@@ -36,6 +37,8 @@ export class ClientCapabilities {
     readonly airToolCallContract: boolean;
     /** The client is AIR or declares `_meta.goal`. */
     readonly goal: boolean;
+    /** The client is AIR or declares `_meta["async-tasks"]`. */
+    readonly asyncTasks: boolean;
     /** The ACP v1 chunk key, `"acpV2"` for native terminal updates, or `null` to omit terminal output. */
     readonly terminalOutputFormat: TerminalOutputKey | "acpV2" | null;
     /** The client shows `plan_update`. Other clients get the plan as agent message text. */
@@ -50,6 +53,7 @@ export class ClientCapabilities {
         this.airClient = values.airClient;
         this.airToolCallContract = values.airToolCallContract;
         this.goal = values.goal;
+        this.asyncTasks = values.asyncTasks;
         this.terminalOutputFormat = values.terminalOutputFormat;
         this.planUpdates = values.planUpdates;
         this.tokenUsage = values.tokenUsage;
@@ -74,6 +78,7 @@ export class ClientCapabilities {
             airClient,
             airToolCallContract: airClient,
             goal: airClient || (goal !== null && typeof goal === "object" && !Array.isArray(goal)),
+            asyncTasks: airClient || capabilities?._meta?.["async-tasks"] === true,
             terminalOutputFormat,
             planUpdates: capabilities?.plan != null,
             tokenUsage: capabilities?.session?.tokenUsage != null,
@@ -96,6 +101,7 @@ export class ClientCapabilities {
             airClient: isAirClient(capabilities),
             airToolCallContract: false,
             goal: isAirClient(capabilities),
+            asyncTasks: clientSupportsAirCapability(capabilities, AIR_ASYNC_TASKS_KEY),
             terminalOutputFormat: "acpV2",
             planUpdates: true,
             tokenUsage: true,
