@@ -11,7 +11,6 @@ import {
     optionPermissionMeta,
     requestPermissionMeta,
 } from "./metadata";
-import type {ClientCapabilities} from "../tool-calls/ClientCapabilities";
 import {McpApprovalOptionId} from "./option-ids";
 import {isRecord} from "./json";
 import type {AcpToolCallRenderer} from "../tool-calls/AcpToolCallRenderer";
@@ -45,7 +44,7 @@ export function isMcpToolCallApproval(meta: unknown): boolean {
 export function buildMcpPermissionOptions(
     isToolApproval: boolean,
     persistOptions: Set<PersistValue>,
-    capabilities: ClientCapabilities,
+    airClient: boolean,
 ): acp.PermissionOption[] {
     const permissionOption = (
         optionId: string,
@@ -53,7 +52,7 @@ export function buildMcpPermissionOptions(
         kind: acp.PermissionOptionKind,
         description: string,
     ): acp.PermissionOption => {
-        const meta = optionPermissionMeta(capabilities, description);
+        const meta = optionPermissionMeta(airClient, description);
         return {optionId, name, kind, ...(meta ? {_meta: meta} : {})};
     };
     const options: acp.PermissionOption[] = [permissionOption(
@@ -135,7 +134,7 @@ export function buildMcpPermissionRequest(
             options: buildMcpPermissionOptions(
                 context.isToolApproval,
                 context.persistOptions,
-                renderer.capabilities,
+                renderer.capabilities.airClient,
             ),
         },
         correlatedCallId,

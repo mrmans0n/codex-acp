@@ -13,29 +13,16 @@ import fs from "node:fs";
 import os from "node:os";
 import {AgentMode} from "../AgentMode";
 import {DEFAULT_COLLABORATION_MODE} from "../CollaborationModeConfig";
-import {afterEach, beforeEach, expect, vi} from "vitest";
-import {once} from "node:events";
+import {afterEach, beforeEach, expect, onTestFinished, vi} from "vitest";
 import type {Model, ReasoningEffortOption, Turn} from "../app-server/v2";
 import {CodexSubagentEventRouter} from "../subagents/CodexSubagentEventRouter";
 import {CodexEventHandler, SessionFailureIds} from "../CodexEventHandler";
 import type {AccountUpdatedNotification} from "../app-server/v2";
-import {NeutralSessionFailureLedger, type SessionFailureFormat} from "../SessionFailureExtension";
 import {CodexBackgroundTasks} from "../async-tasks/CodexBackgroundTasks";
 import {CodexSessionCompactions} from "../CodexSessionCompactions";
 import {CodexSessionToolCalls} from "../CodexSessionToolCalls";
 import {AUTH_STATUS_UPDATE_METHOD} from "../AuthStatusMeta";
 import {ClientCapabilities} from "../tool-calls/ClientCapabilities";
-
-const nativeTestProcesses = new Set<CodexConnection>();
-afterEach(async () => {
-    await Promise.all([...nativeTestProcesses].map(async native => {
-        if (native.process.exitCode !== null || native.process.signalCode !== null) return;
-        const exited = once(native.process, "exit");
-        native.process.kill();
-        await exited;
-    }));
-    nativeTestProcesses.clear();
-});
 
 export type MethodCallEvent = { method: string; args: any[] };
 
@@ -221,9 +208,6 @@ export function createTestFixture(): TestFixture {
         ...process.env,
         CODEX_HOME: codexHome,
     });
-    // Every test owns its app-server, including tests that mock client methods.
-    // Reap it before deleting the home or starting the next fixture.
-    nativeTestProcesses.add(codexConnection);
     codexConnection.process.on("exit", () => {
         removeDirectoryWithRetry(codexHome);
     });
@@ -232,6 +216,18 @@ export function createTestFixture(): TestFixture {
         connection: codexConnection.connection,
         getExitCode: () => codexConnection.process.exitCode
     });
+}
+
+export function createSymlinkedMacWorkspace() {
+    const platform = vi.spyOn(os, "platform").mockReturnValue("darwin");
+    onTestFinished(() => platform.mockRestore());
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "codex-acp-workspace-")));
+    onTestFinished(() => removeDirectoryWithRetry(dir));
+    const project = path.join(dir, "project");
+    const alias = path.join(dir, "alias");
+    fs.mkdirSync(project);
+    fs.symlinkSync(project, alias, "junction");
+    return {project, alias};
 }
 
 function createTestCodexHome(): string {
@@ -460,11 +456,13 @@ export function createTestSessionState(overrides?: Partial<SessionState>): Sessi
         codexReportedRunningTurnId: null,
         lastTokenUsage: null,
         totalTokenUsage: null,
+        tokenUsageByThread: new Map(),
         promptTokenUsage: null,
         threadHasHistory: true,
         hasTurn: false,
         lastEndedTurnId: null,
         endCursorEntity: null,
+        ephemeral: false,
         rewindable: false,
         rolloutPath: null,
         rewinding: false,
@@ -627,8 +625,6 @@ export function createTestEventHandler(
     sessionState: SessionState,
     options: {
         typedSessionFailures?: boolean;
-        sessionFailureFormat?: SessionFailureFormat;
-        neutralFailures?: NeutralSessionFailureLedger;
         sessionFailureEpoch?: string;
         collectTurnDiffs?: boolean;
     } = {},
@@ -636,14 +632,12 @@ export function createTestEventHandler(
     return new CodexEventHandler(
         connection,
         sessionState,
-        options.sessionFailureFormat ?? (options.typedSessionFailures ? "air" : "none"),
+        options.typedSessionFailures ?? false,
         new SessionFailureIds(options.sessionFailureEpoch ?? "test-epoch"),
         sessionState.subagents,
         options.collectTurnDiffs ?? false,
         false,
         false,
-        undefined,
-        options.neutralFailures ?? new NeutralSessionFailureLedger(),
     );
 }
 

@@ -65,15 +65,17 @@ Only these differences are allowed:
   the command as the title of a command approval, `<server>: <tool>` as the title of an MCP tool call,
   edited file paths in the tool call's standard `locations`,
   and the command that Codex runs in the `rawInput` of a command and of its approval.
-- Feature changes for every client: the `/mcp` command has a new description and an input hint; initialization advertises the opt-in [system prompt append extension](system-prompt-extension.md).
+- Feature changes for every client: the `/mcp` command has a new description and an input hint.
   The adapter advertises [`auth.status`](auth-status.md) and sends `auth/status_update` alongside the legacy `_auth/status_update`.
   Session `configOptions` list model, reasoning effort, speed (Standard, Fast, Ultrafast), permissions mode, and collaboration mode
   in that order, omitting unavailable options.
-  The first recorded text prompt starts automatic naming during the turn. Its text supplies the fallback title if generation or saving fails.
+  The adapter advertises [ephemeral sessions](ephemeral-sessions.md) to every client.
+  V1 clients that opt in to [per-call token usage](token-usage.md) receive `token_usage` updates in place of the deprecated `PromptResponse.usage` field.
+  The first recorded text prompt starts automatic naming in a persistent session. Its text supplies the fallback title if generation or saving fails, and the display title in an ephemeral session.
 - The client gets no AIR-only key.
   That is no `_meta.jetbrains.air` key and none of the earlier keys in [Removed keys](#removed-keys).
-- The output of a command arrives once, in the chunks or in `content`, as [Zed conventions](#zed-conventions) describe.
-  The adapter no longer repeats it in `rawOutput.formatted_output`.
+- The adapter [recovers missing command output at exit](#output-at-exit).
+  It never repeats the output in `rawOutput.formatted_output`.
 
 The keys of Zed, of upstream ACP, and of other JetBrains teams stay as they were.
 See [JetBrains shared keys](#jetbrains-shared-keys) and [Zed conventions](#zed-conventions).
@@ -201,9 +203,6 @@ The agent advertises the `goal` object, and the client uses the control method w
 
 ### Hook trust
 
-Clients that are not AIR can opt into [process-bound hook review](codex-hook-review.md) without changing their identity or tool/subagent contract.
-
-
 The adapter passes `CODEX_CONFIG.hooks` to Codex App Server at startup as a TOML override and removes them from the later thread config.
 This lets AIR review the same process that will open the session. The adapter keeps other session config fields unchanged.
 Codex validates the hooks itself. If they are malformed, App Server exits at startup and `initialize` fails with the Codex error.
@@ -263,13 +262,13 @@ The adapter keeps them where they are.
 
 | Key | Where | Meaning |
 | --- | --- | --- |
-| `terminal_output_delta` | client `initialize` `clientCapabilities._meta.terminal_output_delta: true`; tool call `_meta.terminal_output_delta = {terminal_id, data}` | The client appends each chunk of command output. AIR gets it only when it declares it. A client that is not AIR also gets it when it declares no other channel, see [Zed conventions](#zed-conventions). |
-| `terminal_input` | tool call `_meta.terminal_input = {terminal_id, data}` | Text that was written to the stdin of a running command. It is not output. Only AIR gets it. |
+| `terminal_output_delta` | `clientCapabilities._meta.terminal_output_delta: true` in `initialize`, then `_meta.terminal_output_delta = {terminal_id, data}` on tool call updates | Append each chunk of command output. See [Zed conventions](#zed-conventions) for defaults. |
+| `terminal_input` | Tool call update `_meta.terminal_input = {terminal_id, data}` | Text written to a running command's standard input. Only AIR on ACP v1 receives this field. |
 | `mcp_output_delta` | tool call `_meta.mcp_output_delta = {data}` | MCP progress text to append, trimmed. AIR does not get it. |
 | `is_mcp_tool_call` | tool call `_meta.is_mcp_tool_call: true` | Identifies an MCP tool call even when the first report is its completion. |
 | `is_mcp_tool_approval` | `session/request_permission` request `_meta.is_mcp_tool_approval: true` | The permission request approves an MCP tool call. |
 | `steering` | `initialize` response `_meta.steering = {supported: true}` | The agent accepts `_session/steering` for a running turn; see [session steering](steering.md). |
-| `quota` | `PromptResponse._meta.quota` | Token usage of the whole turn, the same counts as `PromptResponse.usage`: `token_count` and one `model_usage` entry for the current model, or `null` and `[]` when Codex reported no usage for the prompt, as for a prompt that started no turn. |
+| `quota` | `PromptResponse._meta.quota` | [Prompt totals](token-usage.md#prompt-totals) in `token_count` and one `model_usage` entry for the current model. When Codex reports no usage these are `null` and `[]`. |
 | `authStatus` | `initialize` response `agentCapabilities._meta.authStatus` | The agent pushes `_auth/status_update`. The object carries no payload. |
 
 ## Auth source display
@@ -286,54 +285,64 @@ The configured friendly `name`, URL, host and route are not checked. An unused p
 
 ## Zed conventions
 
-The adapter keeps these Zed conventions for every client:
+On ACP v1, a shell command starts with `content: [{type: "terminal", terminalId}]` and
+`_meta.terminal_info = {cwd, terminal_id}`. The terminal ID matches the tool call ID.
+The final update carries `_meta.terminal_exit = {exit_code, signal: null, terminal_id}`.
 
-- A command tool call has `content: [{type: "terminal", terminalId}]` and `_meta.terminal_info = {cwd, terminal_id}`.
-- The end of a command sends `_meta.terminal_exit = {exit_code, signal: null, terminal_id}`.
+Set a flag in `clientCapabilities._meta` during `initialize` to choose where to receive output.
+Both keys carry `{terminal_id, data}`. Append each `data` string in arrival order.
 
-The terminal id is the tool call id.
+- `terminal_output_delta: true` selects `_meta.terminal_output_delta` and takes precedence if both flags are set.
+- `terminal_output: true` selects `_meta.terminal_output` for commands with a terminal. Zed uses this flag.
+- With neither flag, AIR receives no terminal output. Other clients default to `_meta.terminal_output_delta`.
 
-The output of a command goes to the client once. The chunk channel follows the declaration of the client:
+AIR receives standard input separately in `_meta.terminal_input`. Other clients see it as a chunk
+on its own line (`\n<stdin>\n`) when streaming is enabled.
 
-- A client that declares `terminal_output_delta` gets the output chunks of every command in `_meta.terminal_output_delta`.
-- Otherwise, a client that declares `terminal_output` gets output chunks in `_meta.terminal_output = {terminal_id, data}`
-  for a command that shows a terminal. Zed declares `terminal_output: true` and `terminal-auth: true`.
-  Zed shows `terminal_output` only in a terminal, so a read, search, or list command has no chunk channel.
-- A client that is not AIR and declares neither gets every output chunk in `_meta.terminal_output_delta`.
-  This is the behavior of the adapter before the tool call contract.
-- AIR that declares neither gets no output chunks.
+Zed also declares `terminal-auth`. This adapter offers no such authentication method.
 
-A client that is not AIR gets the output of a command in one of two ways:
+On ACP v2, all clients receive native terminal updates regardless of the v1 flags.
+Decode `terminal_output_chunk.data` and `terminal_update.output.data` from base64.
+The final `terminal_update` includes `exitStatus`.
 
-- With a chunk channel, the output goes only to the chunks. Output that did not stream goes in one chunk at the end,
-  also for a replayed command. The text that was written to the stdin of a command goes to the chunks as `\n<stdin>\n`.
-- Without a chunk channel, the whole output goes once to `content` as text at the end.
-- The end of a command without a terminal carries `rawOutput = {exit_code}`. A terminal command sends its exit in `terminal_exit`.
-  No client gets `rawOutput.formatted_output`: Zed shows `rawOutput` only when `content` is empty, and the chunks or `content` hold the output already.
+### Output at exit
 
-AIR gets the output of a command that shows a terminal in `_meta.terminal_output_delta`, and stdin in `_meta.terminal_input`.
-It gets the output of a read, search, or list command once, as `rawOutput` text at the end.
-AIR stores `rawOutput` text as an output stream and moves a large one to a file.
+A command can print its first lines before Codex starts streaming. The adapter compares the length
+of the final text with the total length of the output chunks, excluding standard input.
+For commands that support streaming, the final update depends on how much text arrived.
 
-This adapter offers no `terminal-auth` authentication method.
+| Output received before exit | ACP v1 | ACP v2 |
+| --- | --- | --- |
+| None, including during replay | Append the final text as one chunk if present. | Display `terminal_update.output` if present. |
+| Some text, shorter than the final result | Replace the tool call's `content` with the final text. | Replace the terminal contents with `terminal_update.output`. |
+| At least as long as the final text | Keep the streamed output. | Keep the streamed output. |
+
+Appending the full text to a partial stream would repeat lines. Keeping a longer stream also preserves
+output when Codex truncates the final result.
+
+### Commands without a terminal
+
+A single file read, search, or directory listing has no terminal.
+
+- AIR on ACP v1 receives the file path without the file contents. For searches and directory listings,
+  the adapter sends nonempty results in `rawOutput` at completion.
+- Other clients receive `rawOutput = {exit_code}`. Clients using `_meta.terminal_output_delta` receive
+  chunks. All others, including ACP v2 clients, receive any nonempty output in `content` at completion.
 
 ## Tool call contract
 
-AIR gets this contract. Each fact goes in exactly one field.
-A client that is not AIR keeps the fields of the adapter before this contract,
-see [Codex items and ACP fields](#codex-items-and-acp-fields).
+This contract applies to AIR on ACP v1. For a comparison with other clients, see
+[Codex items and ACP fields](#codex-items-and-acp-fields).
 
-| Fact | The only field that carries it |
+| Fact | Where to find it |
 | --- | --- |
 | Tool parameters | `rawInput`, once they are complete, and again only when they change |
 | File text of an edit | the diff in `content`, a patch when `diffPatch` is negotiated, never also in `rawInput` |
 | Result to show (review verdict, tool text) | `content` |
 | Result without a display form (MCP result and error, elicitation action) | `rawOutput` |
-| Command output | the chunk channel of a command with a terminal. Read, search, and list output as `rawOutput` text at the end |
+| Command output | Terminal chunks with [recovery at exit](#output-at-exit). [Commands without a terminal](#commands-without-a-terminal) omit file contents and return search and directory results in `rawOutput`. |
 | MCP progress | none, AIR does not show it |
 | Status, title, kind, locations | the field itself, only when it changes |
-
-Rules:
 
 - An update carries only the fields that changed since the last report of that tool call.
 - Input is never copied into `title` or `_meta`, with one exception.
@@ -343,7 +352,7 @@ Rules:
   AIR with `rawInputRendering` gets no copy of it in `content`.
   AIR without `rawInputRendering` gets one display copy of that input in `content`.
 - Output is never copied into `rawOutput` when it is in `content`.
-  Output is never copied into `content` when it is in the terminal channel.
+  A complete terminal stream needs no copy in `content`.
 - `title` is a short label. It is not the output.
 - Streamed message text is not sent again in full when the complete message arrives. This applies to subagents too.
 
@@ -352,8 +361,7 @@ Rules:
 - A `ToolReporter` per Codex item type reads the event once and produces `ToolFacts`.
 - One `AcpToolCallRenderer` turns the facts into ACP fields.
   It reads the client choices from one `ClientCapabilities` object.
-- `ToolFacts.standard` holds the fields of a client that is not AIR, where they differ from the contract fields.
-  The renderer applies them for such a client and sends it no AIR key.
+- `ToolFacts.standard` supplies overrides for all ACP v2 clients and for ACP v1 clients other than AIR.
 - A changed-field filter drops the fields that an earlier report of the same tool call already sent.
   It applies to the top-level fields for every client.
   It drops an unchanged `_meta` key only for AIR, because ACP defines no merge for `_meta` keys.
@@ -362,14 +370,12 @@ Rules:
 
 ## Codex items and ACP fields
 
-The table shows the fields that differ between AIR and the other clients.
-A field that the table does not name is the same for every client.
-The other clients get the same fields as before the AIR extensions.
+This table compares AIR with other ACP v1 clients. Fields omitted from the table are the same for both.
 
 | Codex item | AIR | Other clients |
 | --- | --- | --- |
-| `commandExecution` with one `read`, `search`, or `listFiles` action | `kind` `read` or `search`, a title that names the path or the query, `locations`. No terminal. The whole output is `rawOutput` text at completion, from `aggregatedOutput`. No chunks. | The same start. The output follows [Zed conventions](#zed-conventions): chunks, or `content` text at completion. |
-| Any other `commandExecution` | `kind: execute`, `title` is the command without its shell wrapper, `rawInput = {command, cwd}` with the command that Codex runs, a terminal. Output streams to `_meta.terminal_output_delta`. Stdin goes to `_meta.terminal_input`. The end sends `_meta.terminal_exit`. With `asyncTasks`, a command that keeps running gets `_meta.jetbrains.air.asyncTasks.backgrounded`. | The same start. Output and stdin follow [Zed conventions](#zed-conventions). The output goes only to the chunks. |
+| `commandExecution` with one `read`, `search`, or `listFiles` action | `kind` is `read` or `search`. The title names the path or query. File reads include `locations` and omit file contents. Searches and directory listings return nonempty results in `rawOutput`. | The same start. See [commands without a terminal](#commands-without-a-terminal) for output and exit codes. |
+| Any other `commandExecution` | `kind: execute` with a terminal. The title omits the shell wrapper. `rawInput = {command, cwd}` preserves the command Codex runs. See [Zed conventions](#zed-conventions) for input, output, and exit status. With `asyncTasks`, a command that keeps running gets `_meta.jetbrains.air.asyncTasks.backgrounded`. | The same start. Output and stdin follow [Zed conventions](#zed-conventions). |
 | `fileChange` | `kind: edit`, `title: "Editing files"`. With `diffPatch`, one `diff` block per changed file carries a Git patch. Without a patch, see [Fallback](#fallback): one block per hunk of an update, the whole text of an added or a deleted file. The block has `_meta.kind` `add`, `update`, or `delete`. | The same, without a patch. |
 | `mcpToolCall` | `kind: execute`, `title: "<server>: <tool>"`, `rawInput = {server, tool, arguments}`, `_meta.is_mcp_tool_call`. No `content`. `rawOutput = {result, error}` with the whole Codex result and error. AIR shows the text of `result` and `error.message`. No progress. | The same. The progress text goes to `_meta.mcp_output_delta`, trimmed. |
 | `dynamicToolCall` | `name`, `kind: execute`, `title` is the tool, `rawInput = {arguments}`. The content items go to `content`. | The same. |
@@ -378,6 +384,7 @@ The other clients get the same fields as before the AIR extensions.
 | Guardian approval review | `toolCallId: guardian_assessment:<reviewId>`, `kind: think`, `title: "Guardian Review"`, `rawInput = {action}`. The verdict goes to `content`. Without `rawInputRendering`, one `Action: ...` text in `content`. | One text in `content` with the status, the action, the risk, the authorization, and the rationale. The start has the whole Codex event in `rawInput`, a later report in `rawOutput`. |
 | MCP elicitation shown as a permission | A standalone tool call with `rawInput = {serverName, description, schema}` or `{serverName, description, url}`. Without `rawInputRendering`, one copy of the question in `content`. | The same, with the question in `content`. |
 | `webSearch` | `kind: search`, a title that names the query or the page, `rawInput = {query, action}`. | A live report has `rawInput = {type, id, query, action}`. |
+| `sleep` | `kind: other`, a title such as `Sleep 60s` or `Sleep 500ms`, and `rawInput = {durationMs}`. A live call goes from `in_progress` to `completed`. Replay sends one completed call. | The same. |
 | `imageGeneration` | `kind: other`, `title: "Image generation"`. The revised prompt and the image go to `content`. A saved image without data goes to `content` as a resource link. | The start has `rawInput = {id}`. The end has `rawOutput = {status, revisedPrompt, result, savedPath}`, and no resource link. |
 | `plan` item (the Markdown plan of plan mode) | With `planContentDelta`, appended text in `plan_update`. | `plan_update` snapshots when the client shows plans. Otherwise the whole plan in one `agent_message_chunk` when the plan item completes. |
 | Turn plan (`turn/plan/updated`) | `plan_update` with an `items` plan when the client shows plans, otherwise standard `plan` with entries. See [Plans](plans.md). | The same. |
@@ -396,7 +403,6 @@ It applies to an ACP `diff` content block.
 The adapter uses patch mode only when the client declares `diffPatch`.
 The agent advertises `diffPatch` to AIR.
 Without the client declaration, the adapter sends the standard `oldText` and `newText` values.
-A client that is not AIR can opt in without the AIR namespace, see [Client-neutral diff patch](#client-neutral-diff-patch).
 
 ### Diff content
 
@@ -490,46 +496,6 @@ It drops the file headers that Codex supplied, so that all headers name the same
 It builds one full-file patch for an addition or a deletion from the content that Codex supplied.
 The adapter applies this mode to live file changes and to replayed session history.
 It does not read the current file when it can forward a provider patch.
-
-### Client-neutral diff patch
-
-A client that is not AIR can get the same patches without the `_meta.jetbrains.air` namespace.
-It opts in with `initialize.clientCapabilities._meta`:
-
-```json
-{ "diffPatch": { "version": 1 } }
-```
-
-- Accepted only when `diffPatch` is an object whose `version` is an integer of at least 1. Anything else
-  enables nothing.
-- The opt-in is an ACP v1 extension. The `initialize` answer of an opted-in client has the top-level
-  `_meta.diffPatch: {"version": 1, "format": "git_patch"}`.
-- ACP v2 ignores the opt-in: a v2 diff carries its own Git patch.
-
-Each patch block then carries the payload in its top-level `_meta.diffPatch`, next to `_meta.kind`:
-
-```json
-{
-  "type": "diff",
-  "path": "/workspace/src/App.ts",
-  "oldText": null,
-  "newText": "",
-  "_meta": {
-    "kind": "update",
-    "diffPatch": {
-      "version": 1,
-      "format": "git_patch",
-      "text": "diff --git a/workspace/src/App.ts b/workspace/src/App.ts\n--- a/workspace/src/App.ts\n+++ b/workspace/src/App.ts\n@@ -1 +1 @@\n-old\n+new\n"
-    }
-  }
-}
-```
-
-- The fields, the patch rules, the placeholders, the [fallback](#fallback) and the [Codex behavior](#codex-behavior)
-  are those of the AIR form. Only the location of the payload differs.
-- A client that declares both the AIR `diffPatch` capability and the client-neutral opt-in gets only the
-  client-neutral form. Its AIR capability list still names `diffPatch`.
-- AIR clients that do not send the client-neutral opt-in get the AIR form, unchanged.
 
 ## Permission presentation
 
@@ -722,34 +688,6 @@ The active permission surface is the app-server v2 request methods:
 
 The deprecated `execCommandApproval` and `applyPatchApproval` methods are not a second permission pipeline.
 
-### Client-neutral permission presentation
-
-Any client can get the same records at top-level `_meta.permissionPresentation` in place of `_meta.jetbrains.air.permission`, on the request and on an MCP elicitation option.
-It opts in at `initialize` with `clientCapabilities._meta.permissionPresentation: { "version": 1 }`.
-Only an object whose `version` is an integer of at least 1 opts in; `true`, a string, an array, `null`, a missing `version`, `0` or a fraction enables nothing.
-The `initialize` response of an opted-in client carries `_meta.permissionPresentation: { "version": 1 }`, under ACP v1 only.
-
-- The fields and the safety rules are those of the AIR record. The record is a display hint, and the option ids and decisions do not change.
-- The client keeps the request tool call of a client that is not AIR.
-- A client that declares AIR too gets both forms.
-- ACP v2 ignores the opt-in: a v2 request has its own `title` and `description`.
-
-### Client-neutral question custom answer
-
-Any client can get an explicit link from a `request_user_input` note field to its question.
-It opts in at `initialize` with `clientCapabilities._meta.questionCustomAnswer: { "version": 1 }`, under the same rule.
-The `initialize` response of an opted-in client carries `_meta.questionCustomAnswer: { "version": 1 }`, under ACP v1 only.
-The note field of a question then also carries, in the blocking and the async form:
-
-```json
-{ "version": 1, "questionId": "<question field key>" }
-```
-
-- `questionId` names the field of the question. A note id can gain a suffix on a collision, so a client must never derive the link from the field key or the label.
-- The rest of the form and the reading of the response stay as they are for a client that is not AIR, including the `None of the above` option. The AIR typed answer stays AIR only.
-- An MCP form elicitation gets no marker from the adapter.
-- ACP v2 ignores the opt-in.
-
 ## Plan content delta and plan review
 
 ### Plan stream
@@ -797,9 +735,7 @@ The final update of that tool call puts the decision text in `rawOutput`.
 The goal extension exposes a long-running, session-scoped objective.
 It is shaped like a possible future first-class ACP API.
 The adapter sends no other goal key.
-AIR gets the goal capability and snapshots as before.
-A client that is not AIR can opt in by declaring `clientCapabilities._meta.goal: {}`.
-The opt-in is an ACP v1 extension: on ACP v2 only AIR gets the goal capability and snapshots.
+Only AIR gets the goal capability and the goal snapshots.
 Another client gets no goal key and no `session_info_update` for a goal.
 
 ### Capability
@@ -812,8 +748,6 @@ The `initialize` response advertises the goal support:
 
 `actions` is the subset of `set`, `pause`, `resume`, and `clear` that the adapter supports.
 A client must not assume support for an action that is not advertised.
-AIR receives the capability in `_meta.jetbrains.air.goal`.
-An opted-in client that is not AIR receives it in `_meta.goal`.
 
 ### Control request
 
@@ -825,8 +759,7 @@ The adapter still accepts `_codex/session/goal_control` as a legacy alias. It do
 
 ### Session state
 
-The adapter publishes the current snapshot in `session_info_update._meta.jetbrains.air.goal` for AIR
-and `session_info_update._meta.goal` for an opted-in client that is not AIR.
+The adapter publishes the current snapshot in `session_info_update._meta.jetbrains.air.goal`.
 Clearing a goal publishes `goal: null`.
 
 ```json
@@ -885,21 +818,13 @@ When the client declares `recommendedValue`, a selector with a recommendation ca
 
 Without the capability, the config options keep their old shape and carry no recommendation.
 
-### Client-neutral form
-
-A client that isn't AIR can opt in with `clientCapabilities._meta.recommendedConfigValue: { "version": 1 }`, an object whose `version` is an integer of at least 1, and gets `_meta.recommendedConfigValue: { "version": 1 }` back from `initialize`. ACP v2 ignores the opt-in.
-
-A selector with a recommendation then carries `_meta.recommendedConfigValue: { "version": 1, "value": "medium" }`, under the same rules as above. A client that declares AIR too gets both records.
-
-The `recommendedConfigValue` opt-in adds no `reasoningEfforts` to the model entries: those have their own opt-in, see [Model reasoning efforts](#model-reasoning-efforts).
-
 ## Model reasoning efforts
 
 The `reasoningEfforts` key lets a client show the efforts of a model before the user selects it.
 It applies to the entries of the `model` config selector.
 
 The key needs no capability, because it only adds data.
-The adapter sends it to every AIR client. A client that is not AIR gets it only in the client-neutral form below.
+The adapter sends it to every AIR client. A client that is not AIR gets no `reasoningEfforts` key.
 
 A model entry with efforts carries:
 
@@ -925,16 +850,6 @@ A model entry with efforts carries:
 - The current model that is not in the Codex catalog gets no `reasoningEfforts` key.
 - The adapter sends the key in every answer that carries config options, in ACP v1 and v2.
 - Subagent model selectors do not carry the key.
-
-### Client-neutral form
-
-A client that isn't AIR can opt in with `clientCapabilities._meta.reasoningEfforts: { "version": 1 }` (ACP v1), and gets `_meta.reasoningEfforts: { "version": 1 }` back from `initialize`. ACP v2 ignores the opt-in, and an AIR client keeps the AIR form.
-
-Each model entry with efforts then carries the same `values` and `recommended` at top-level `_meta.reasoningEfforts`, with `version: 1`:
-
-```json
-{ "value": "gpt-5.6-luna", "name": "5.6 Luna", "_meta": { "reasoningEfforts": { "version": 1, "values": ["low", "medium", "high", "xhigh"], "recommended": "medium" } } }
-```
 
 ## Async tasks
 
@@ -978,7 +893,6 @@ It returns `{ "stopped": true }` after app-server accepts the termination.
 
 Standard ACP describes a change from one tool call. It has no complete file list for one prompt turn.
 The version 1 `agentFileChangeReport` extension adds that list.
-A client that is not AIR can opt in without the AIR namespace, see [Client-neutral agent file-change report](#client-neutral-agent-file-change-report).
 
 ### Request
 
@@ -1052,57 +966,6 @@ The client must match the request id.
 It must ignore a duplicate, stale, malformed, or unavailable report.
 Rollback is outside this extension. The adapter advertises no `undo` or `rollback` command.
 
-### Client-neutral agent file-change report
-
-A client that is not AIR can get the same report without the `_meta.jetbrains.air` namespace.
-It opts in with `initialize.clientCapabilities._meta`:
-
-```json
-{ "agentFileChangeReport": { "version": 1 } }
-```
-
-- Accepted only when `agentFileChangeReport` is an object whose `version` is an integer of at least 1. Anything else
-  enables nothing.
-- The opt-in is an ACP v1 extension. The `initialize` answer of an opted-in client has the top-level
-  `_meta.agentFileChangeReport: {"version": 1}`.
-- ACP v2 ignores the opt-in.
-
-The client asks for a report with the top-level `_meta` of `session/prompt`:
-
-```json
-{ "_meta": { "agentFileChangeReportRequest": { "version": 1, "requestId": "a-unique-request-id" } } }
-```
-
-The [request](#request) rules apply: a malformed request is ignored.
-The adapter retains the turn diffs of a prompt only when it has a valid request.
-
-The report goes in the top-level `_meta.agentFileChangeReport` of the `session_info_update`:
-
-```json
-{
-  "sessionUpdate": "session_info_update",
-  "_meta": {
-    "agentFileChangeReport": {
-      "version": 1,
-      "requestId": "a-unique-request-id",
-      "status": "reported",
-      "paths": ["/workspace/src/App.ts"],
-      "declaredComplete": false,
-      "truncated": false,
-      "uncertainty": "Codex turn diffs may omit same-content renames and changes made outside apply_patch, including shell commands, version-control commands, generators, and child processes."
-    }
-  }
-}
-```
-
-The report object, its limits, its timing, the [Codex source](#codex-source) and the [unavailable reasons](#unavailable-report) are those of the AIR form.
-
-- A client that declares both the AIR `agentFileChangeReport` capability and the client-neutral opt-in gets only the
-  client-neutral form: the adapter reads only the top-level request and ignores one in the AIR namespace.
-  Its AIR capability list still names `agentFileChangeReport`.
-- AIR clients that do not send the client-neutral opt-in use the AIR form, unchanged. They get no report for a
-  top-level request.
-
 ## Session failure
 
 The `sessionFailure` extension sends warnings and errors as durable transcript entries.
@@ -1127,8 +990,6 @@ and unrelated errors use `session_info_update._meta.codex.error`.
 A client can also declare the ACP `clientCapabilities.session.notices`.
 Then a `warning`, `configWarning`, or `deprecationNotice` notification goes out as an ACP `notice` session update.
 It does not go out as a `sessionFailure` record. Errors still use `sessionFailure`.
-
-A client that is not AIR can opt in without the AIR namespace, see [Client-neutral session failure](#client-neutral-session-failure).
 
 ### Record
 
@@ -1238,68 +1099,6 @@ A retry warning stops being active when Codex produces turn content again.
 A successful turn ends an active warning of that turn.
 Recovery never removes the transcript record.
 
-### Client-neutral session failure
-
-A client that is not AIR can get the same typed lane without the `_meta.jetbrains.air` namespace.
-It opts in with `initialize.clientCapabilities._meta`:
-
-```json
-{ "sessionFailure": { "version": 1 } }
-```
-
-- Accepted only when `sessionFailure` is an object whose `version` is an integer of at least 1. Anything else
-  enables nothing.
-- The opt-in is an ACP v1 extension. The `initialize` answer of an opted-in client has the top-level
-  `_meta.sessionFailure: {"version": 1}`.
-- ACP v2 ignores the opt-in: a v2 terminal failure is reported with `state_update.error`.
-
-The opt-in selects the whole lane, not just where the record goes. The [delivery](#delivery), the identity,
-the [categories and actions](#categories-and-actions), the [title and details](#title-and-details), the
-[recovery](#recovery) and the `session.notices` rule are those of the AIR form. In particular:
-
-- A terminal failure of the running turn ends the prompt with `stopReason: end_turn` and the record, not with agent
-  text or a JSON-RPC error. A prompt that failed because the Codex process exited or the adapter failed
-  unexpectedly does the same.
-- Records replace `_meta.codex.error`. Records or, with `session.notices`, ACP `notice` updates replace the
-  `Warning:` and `Config warning:` text chunks.
-- `unauthorized` and HTTP 401 still end the prompt with the ACP `authRequired` error and no record.
-
-The record goes in the top-level `_meta.sessionFailure` of a `session_info_update` or of the `PromptResponse`:
-
-```json
-{
-  "stopReason": "end_turn",
-  "_meta": {
-    "sessionFailure": {
-      "version": 1,
-      "id": "turn-7:error",
-      "revision": 1,
-      "category": "limit",
-      "severity": "error",
-      "title": "You've hit your usage limit.",
-      "actions": [],
-      "kind": "quota_exhausted"
-    }
-  }
-}
-```
-
-It has the fields of the [AIR record](#record), plus `version` and:
-
-| Field | Required | Type | Meaning |
-| --- | --- | --- | --- |
-| `kind` | yes | open string | The adapter's internal kind of the failure. Ignore a value that you do not know. |
-
-The current kinds are `transport_lost`, `rate_limited`, `quota_exhausted`, `overloaded`, `context_exhausted`,
-`budget_exhausted`, `policy_denied`, `bad_request`, `provider_error`, `internal_error`, and `notice` for a warning
-record that comes from a Codex notice. A retry warning has the kind of its failure.
-
-- Revisions of an id only increase for the whole connection, also across prompts and `session/load`, and a new
-  session-scoped incident always gets a new id. A new adapter process starts over.
-- A client that declares both the AIR `sessionFailure` capability and the client-neutral opt-in gets only the
-  client-neutral form. Its AIR capability list still names `sessionFailure`.
-- AIR clients that do not send the client-neutral opt-in get the AIR form, unchanged. The AIR record has no `kind`.
-
 ## Native subagent sessions
 
 ACP v2 always uses the standard subagent contract, including for Air clients.
@@ -1316,8 +1115,7 @@ It sends `subagent_spawned` and `subagent_state_update`.
 ## Session index
 
 AIR uses `session/list` as its index of Codex threads when it declares `sessionIndex`.
-Everything in this section applies only to such a client, or to a client that is not AIR and opts in as in
-[Client-neutral session index](#client-neutral-session-index). The `initialize` answer to AIR lists `sessionIndex`,
+Everything in this section applies only to such a client. The `initialize` answer to it lists `sessionIndex`,
 `sessionBatchGet`, `sessionArchive`, `sessionRename`, `sessionListSubscribe` and `sessionWorktrees` in `_meta.jetbrains.air.capabilities`.
 Clients without the extension get the standard session list and initialization response.
 ACP v1 and v2 connections get the same session index.
@@ -1730,39 +1528,6 @@ Remaining differences:
 - Archive stops a session that is open here, as `session/close` does; #2161 leaves execution alone. The ACP session
   list extensions RFD proposes this change to #2161.
 
-### Client-neutral session index
-
-A client that is not AIR gets the same session index without declaring `_meta.jetbrains.air`, which would also
-change its tool call contract and subagent reports. It declares, in `initialize.clientCapabilities._meta`:
-
-```json
-{ "sessionIndex": { "version": 1 } }
-```
-
-- Accepted only when `sessionIndex` is an object whose `version` is an integer of at least 1. Anything else
-  enables nothing.
-- An AIR client is governed only by its `sessionIndex` capability; its top-level `_meta.sessionIndex` is ignored.
-- The opt-in is an ACP v1 extension. On an ACP v2 connection only AIR gets the session index.
-- The `initialize` answer has
-  `_meta.sessionIndex: {"version": 1, "capabilities": ["sessionBatchGet", "sessionArchive", "sessionRename", "sessionListSubscribe", "sessionWorktrees"]}`
-  and no `_meta.jetbrains`.
-
-The payloads and rules are the ones of this section, with `_meta.sessionIndex` in place of `_meta.jetbrains.air`.
-The payloads carry no `version`:
-
-| AIR | Client-neutral |
-| --- | --- |
-| `session/list` `_meta.jetbrains.air.list {limit, includeWorktrees, archived}` | `_meta.sessionIndex.list {limit, includeWorktrees, archived}` |
-| row `_meta.jetbrains.air.{archived, lastPromptAt, model, forkedFrom, state, lastTurnEndedAt, agentWorktree}` | row `_meta.sessionIndex.{…}` |
-| `_session/list/changes` rows | the same rows, `_meta.sessionIndex` |
-| `_session/batch_get` rows | the same rows, `_meta.sessionIndex` |
-| `session_info_update._meta.jetbrains.air.archived` | `session_info_update._meta.sessionIndex.archived` |
-| `_session/batch_get`, `_session/rename`, `_session/archive`, `_session/unarchive`, `_session/list/subscribe`, `_session/list/unsubscribe`, `_session/list/changes` | unchanged |
-
-- The adapter reads the list options only from the client's own namespace.
-- `session/delete` deletes the thread, as for AIR with `sessionIndex`.
-- Everything else is what a client that is not AIR gets: tool calls, subagent reports, `goal` and `async-tasks`.
-
 ## Context compaction
 
 The adapter implements the ACP session compaction RFD. See [Session compaction](session-compaction.md).
@@ -1794,61 +1559,11 @@ It adds this object to the `session/fork` request:
 - When no message matches, the request fails with `invalidParams`.
 - The fork keeps the history up to the turn that holds the message.
 
-### Client-neutral fork point
-
-A client that is not AIR can fork at a message without the `_meta.jetbrains.air` namespace.
-It opts in with `initialize.clientCapabilities._meta`:
-
-```json
-{ "forkPoint": { "version": 1 } }
-```
-
-- Accepted only when `forkPoint` is an object whose `version` is an integer of at least 1. Anything else
-  enables nothing.
-- The opt-in works on ACP v1 and v2. The `initialize` answer of an opted-in client has the top-level
-  `_meta.forkPoint: {"version": 1, "boundary": "turn"}`. `boundary: "turn"` means that a fork keeps the whole
-  turn that holds the message, the items after the message included.
-
-The `session/fork` request carries the fork point in its top-level `_meta`:
-
-```json
-{ "_meta": { "forkPoint": { "messageId": "item-12", "messageFingerprint": "sha256:<64 hex>", "messageOccurrence": 1 } } }
-```
-
-- Without `_meta.forkPoint`, the fork copies the whole session, as before.
-- A client that did not opt in gets `invalidParams` with the data `{"forkPoint": {"reason": "notNegotiated"}}`.
-- `version` is optional; when present it must be `1`.
-- `messageId` must be a non-empty string. It matches the id of any Codex item, the `messageId` of the
-  session update chunks. The `:segment:<n>` suffix of the AIR form is not read.
-- `messageFingerprint` is optional: `sha256:` and 64 lowercase hex digits. It is the SHA-256 digest of the
-  agent message text as the client received it, so without a trailing Codex App heartbeat block and with file
-  citations already rendered as Markdown links, against the cwd of the source thread. The adapter uses it when no
-  item has the id.
-- `messageOccurrence` is optional, a positive integer, and `1` by default.
-  It selects among the agent messages of the whole thread with the same fingerprint.
-- An invalid field fails the request with `invalidParams` and the data `{"forkPoint": {"field": "<name>"}}`,
-  where the name is `forkPoint` when the value is not an object.
-- When no message matches, the request fails with `invalidParams` and the data
-  `{"forkPoint": {"messageId": "<requested id>", "reason": "notFound"}}`.
-- When a request has both `_meta.forkPoint` and `_meta.jetbrains.air.fork`, only `_meta.forkPoint` is read.
-- A request with both `_meta.forkPoint` and the standard `cursorId` fails with `invalidParams`, like a
-  `cursorId` with the AIR fork point (see [Fork at a cursor](session-cursors.md#fork-at-a-cursor)).
-
-The `session/fork` answer, on ACP v1 and v2, then says where the fork ends:
-
-```json
-{ "_meta": { "forkPoint": { "boundary": "turn", "messageId": "item-12", "turnId": "turn-4", "lastItemId": "item-15", "matchedBy": "id" } } }
-```
-
-- `messageId` is the id of the matched Codex item, `turnId` the last turn the fork keeps, and `lastItemId`
-  the last item of that turn.
-- `matchedBy` is `id` or `fingerprint`.
-
 ## Session rewind
 
 AIR edits a user message by removing that message and everything after it from the Codex thread, in the same session: same session id, no fork.
 `_session/rewind` asks the agent for that, at a [session cursor](session-cursors.md).
-The standard method for it is [`session/rewind`](session-rewind.md). The extension differs in two ways: it refuses with `rewound: false` where the standard method stops the work, and it sends no `session_rewound` update.
+ACP v2 has a standard [`session/rewind`](session-rewind.md) method. The AIR extension returns `rewound: false` when work is running and sends no `session_rewound` update.
 
 The request:
 
@@ -1859,9 +1574,9 @@ The request:
 The response is `{ "rewound": true }`, which means that the cut is live and persisted, or `{ "rewound": false, "reason": "<reason>" }` when nothing changed.
 The client keeps its own history then.
 
-- ACP v1 only. The agent lists `sessionRewind` in its `initialize` capabilities only for an AIR client that declares it. Every other client except one of the [client-neutral form](#client-neutral-session-rewind), and every ACP v2 client, gets the method not found (`-32601`).
+- ACP v1 only. The agent lists `sessionRewind` in its `initialize` capabilities only for an AIR client that declares it. Every other client, and every ACP v2 client, gets the method not found (`-32601`).
 - `cursorId` is a cursor that the session announced with the `rewind` capability: the cursor before a turn that starts with a visible user message.
-  The agent adds `rewind` to a cursor only for a declared v1 client or a client that declared [`session.rewind`](session-rewind.md#capability), and only when the thread has paginated history and is not ephemeral: Codex cannot revert another thread. Other cursors keep `{ "fork": {} }`, and a request that names one fails with `-32602`.
+  The agent adds `rewind` to a cursor on v1 only for an AIR client that declares `sessionRewind` and only when the thread has paginated, persistent history. Other cursors keep `{ "fork": {} }`, and a request that names one fails with `-32602`. Ephemeral sessions have no cursors.
   The first turn has no cursor, so a client offers no edit for it.
 - The cut removes the cursor's turn and every later turn. The session no longer announces those cursors, and a request that names one fails with `-32602` as an unknown cursor.
 - A live v1 prompt is not reported to the client that sent it, so its cursor is anchored `after` the last entity that the client holds.
@@ -1888,28 +1603,6 @@ The request fails with `-32602` for:
 
 A `sessionId` that the agent does not hold fails with `-32002`.
 
-### Client-neutral session rewind
-
-Any ACP v1 client can use `_session/rewind` without declaring `_meta.jetbrains.air`.
-It opts in at `initialize` with `clientCapabilities._meta.sessionRewind: { "version": 1 }`.
-Only an object whose `version` is an integer of at least 1 opts in; `true`, a string, an array, `null`, a missing `version`, `0` or a fraction enables nothing.
-
-The `initialize` response of an opted-in client carries the agent side at top level:
-
-```json
-{
-  "_meta": {
-    "sessionRewind": { "version": 1 }
-  }
-}
-```
-
-- The request, the response, the refusal reasons and the errors are those of the AIR form above.
-- The session's cursors carry `{ "fork": {}, "rewind": {} }` under the same rules. The client still needs `clientCapabilities.session.cursors` to get any `cursor_update`.
-- The opt-in changes nothing else: the client keeps the tool call, subagent and failure forms of a client that is not AIR, and the AIR capability list does not name `sessionRewind`.
-- An AIR client follows only its AIR capability, and its `initialize` response has no top-level `sessionRewind` unless it opts in here too.
-- ACP v2 ignores the opt-in, as it has no `_session/rewind`.
-
 ### Codex mapping
 
 The adapter calls `thread/revert` with `{ threadId, beforeTurnId }`, where `beforeTurnId` is the turn of the cursor. Codex persists the cut.
@@ -1930,18 +1623,6 @@ The adapter sends these keys only to AIR:
 - A `$skill` command carries `_meta.jetbrains.air.skillPath`, the absolute path of its `SKILL.md` from `skills/list`.
   The path is an OS-native absolute path, such as `C:\repo\SKILL.md` on Windows. It is not a URI.
   AIR opens this file on a click on the skill chip.
-
-### Client-neutral command presentation
-
-A client that isn't AIR can opt in with `clientCapabilities._meta.commandPresentation: { "version": 1 }`, an object whose `version` is an integer of at least 1, and gets `_meta.commandPresentation: { "version": 1 }` back from `initialize`. ACP v2 ignores the opt-in.
-
-An available command then carries `_meta.commandPresentation`:
-
-- A `$skill` command: `{ "version": 1, "kind": "skill", "skillPath": "<absolute SKILL.md path>" }`, the same path as `skillPath` above.
-- `/plan` and `/goal`: `{ "version": 1, "action": <the commandAction object above> }`.
-- Any other command carries no record.
-
-The record is a presentation hint. The command name and the text the client sends do not change, and a typed `/plan` still toggles plan mode. A client that declares AIR too gets both records.
 
 ## Predicted follow-up prompt
 
@@ -1964,30 +1645,6 @@ After a turn ends normally, the adapter sends AIR the prompt the user is most li
 - A turn that is cancelled or fails produces no prediction.
 - `CODEX_ACP_PROMPT_SUGGESTIONS=false` turns the feature off.
 
-### Client-neutral predicted prompt
-
-A client that is not AIR can get the prediction too, asked for per prompt.
-It declares `initialize.clientCapabilities._meta.promptSuggestions: {"version": 1}` (any integer version of at least 1).
-The adapter answers with `_meta.promptSuggestions: {"version": 1}` in the `initialize` response while the feature is on (see the switch above).
-A `session/prompt` that wants the prediction of its turn names an id, a non-empty string of at most 256 characters:
-
-```json
-{"_meta": {"promptSuggestions": {"id": "<client id of this prompt>"}}}
-```
-
-The prediction of that turn carries the id:
-
-```json
-{"sessionUpdate": "session_info_update", "_meta": {"promptSuggestions": {"suggestions": [{"text": "Run the tests"}], "id": "<client id of this prompt>"}}}
-```
-
-- A prompt without an id costs no model call and gets no prediction.
-- A request is always answered once its sample ends: with `suggestions: []` and the id when the sample gives nothing or fails, and again even when the text repeats the last one.
-  A turn with no sample (plan mode, a cancelled or failed turn) sends nothing; the client must not wait for it forever.
-- The clear at the next prompt carries no id. A prompt that starts first drops the answer, as above.
-- A client that declares both forms gets one update; it carries the id when the prompt named one.
-- ACP v2 ignores the neutral opt-in.
-
 ## Removed keys
 
 These keys moved into the AIR namespace.
@@ -1996,6 +1653,7 @@ AIR gets only the new key. A client that is not AIR gets neither the old key nor
 | Old key | New key |
 | --- | --- |
 | `agent_message_chunk._meta.codex.phase` | `_meta.jetbrains.air.phase`, same values |
+| `initialize._meta.goal`, `session_info_update._meta.goal` | `_meta.jetbrains.air.goal`, same shape |
 | mode `_meta.kind`, config option value `_meta.kind` | `_meta.jetbrains.air.kind` |
 | available command `_meta.commandAction` | `_meta.jetbrains.air.commandAction` |
 | tool call `_meta.contextCompaction` | `_meta.jetbrains.air.contextCompaction` |

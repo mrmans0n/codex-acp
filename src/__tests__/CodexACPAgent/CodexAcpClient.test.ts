@@ -1,7 +1,6 @@
 // noinspection ES6RedundantAwait
 
 import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
-import {createHash} from "node:crypto";
 import {mkdir, mkdtemp, realpath, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -18,7 +17,6 @@ import {
 } from "../acp-test-utils";
 import type {ServerNotification} from "../../app-server";
 import type {SessionState} from "../../CodexAcpServer";
-import type {CodexAcpClient} from "../../CodexAcpClient";
 import {AgentMode} from "../../AgentMode";
 import type {Model, ReviewStartResponse, ThreadGoal, TurnCompletedNotification, TurnStartParams} from "../../app-server/v2";
 import type {RateLimitsMap} from "../../RateLimitsMap";
@@ -26,24 +24,6 @@ import {ModelId} from "../../ModelId";
 import {GOAL_CONTROL_METHOD, SESSION_STEERING_METHOD} from "../../AcpExtensions";
 import {ClientCapabilities} from "../../tool-calls/ClientCapabilities";
 import type {McpStartupResult} from "../../mcp/McpStartupTracker";
-import {
-    createRecoveryFixture,
-    initialize as initializeRecoveryFixture,
-    requestsOf as requestsOfRecoveryServer,
-} from "../app-server-recovery/recovery-fixture";
-import {
-    agentMessageDelta as harnessAgentMessageDelta,
-    codexResponse as harnessCodexResponse,
-    connectSession,
-    createThread as createHarnessThread,
-    createTurn as createHarnessTurn,
-    userMessageItem as harnessUserMessageItem,
-    cwd as harnessCwd,
-    itemStarted as harnessItemStarted,
-    sessionId as harnessSessionId,
-    turnCompleted as harnessTurnCompleted,
-    turnStarted as harnessTurnStarted,
-} from "./v2-prompt-harness";
 
 describe('ACP server test', { timeout: 40_000 }, () => {
 
@@ -943,121 +923,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             threadId: "source-id",
             lastTurnId: "turn-2",
         }));
-    });
-
-    describe('client-neutral fork point', () => {
-        // The text the client received, with the file citation rendered against the source thread's cwd.
-        const renderedFingerprint = "sha256:6413116434470d1c1ba30bb2b513ac8fef5f965cc20100a6ba9eb972ba343c54";
-        const citingTurns = [
-            {id: "turn-1", items: [
-                {type: "userMessage", id: "user-1"},
-                {type: "agentMessage", id: "item-1", text: 'Read :codex-file-citation{path="src/a.ts"} now'},
-                {type: "reasoning", id: "reasoning-1"},
-            ]},
-            {id: "turn-2", items: [
-                {type: "agentMessage", id: "item-2", text: 'Read :codex-file-citation{path="src/a.ts"} now'},
-            ]},
-        ];
-
-        async function forkAt(forkPoint: unknown, turns: unknown[] = citingTurns) {
-            const mockFixture = createCodexMockTestFixture();
-            const codexAcpClient = mockFixture.getCodexAcpClient();
-            const codexAppServerClient = mockFixture.getCodexAppServerClient();
-            vi.spyOn(codexAppServerClient, "listSkills").mockResolvedValue({data: []});
-            // The fork asks for another cwd: rendering follows the source thread, as the client saw it.
-            vi.spyOn(codexAppServerClient, "threadReadWithHistory").mockResolvedValue({
-                thread: {id: "source-id", cwd: "/repo", turns},
-            } as any);
-            const threadForkSpy = vi.spyOn(codexAppServerClient, "threadFork").mockResolvedValue({
-                thread: {id: "fork-id"},
-                model: "gpt-5",
-                modelProvider: "openai",
-                reasoningEffort: "medium",
-                serviceTier: null,
-            } as any);
-            vi.spyOn(codexAppServerClient, "listModels").mockResolvedValue({
-                data: [createTestModel({id: "gpt-5"})],
-                nextCursor: null,
-            });
-            const forked = codexAcpClient.forkSession({
-                sessionId: "source-id",
-                cwd: "/elsewhere",
-                _meta: {forkPoint},
-            });
-            return {forked, threadForkSpy};
-        }
-
-        it('forks after the turn that holds the message id and reports the boundary', async () => {
-            const {forked, threadForkSpy} = await forkAt({version: 1, messageId: "item-1"});
-
-            await expect(forked).resolves.toMatchObject({
-                forkPoint: {boundary: "turn", messageId: "item-1", turnId: "turn-1", lastItemId: "reasoning-1", matchedBy: "id"},
-            });
-            expect(threadForkSpy).toHaveBeenCalledWith(expect.objectContaining({threadId: "source-id", lastTurnId: "turn-1"}));
-        });
-
-        it('matches the fingerprint of the text the client saw, with file citations rendered', async () => {
-            const {forked, threadForkSpy} = await forkAt({
-                messageId: "stale-id",
-                messageFingerprint: renderedFingerprint,
-                messageOccurrence: 2,
-            });
-
-            await expect(forked).resolves.toMatchObject({
-                forkPoint: {boundary: "turn", messageId: "item-2", turnId: "turn-2", lastItemId: "item-2", matchedBy: "fingerprint"},
-            });
-            expect(threadForkSpy).toHaveBeenCalledWith(expect.objectContaining({lastTurnId: "turn-2"}));
-        });
-
-        it('does not match the fingerprint of the raw Codex text', async () => {
-            const rawText = 'Read :codex-file-citation{path="src/a.ts"} now';
-            const rawFingerprint = `sha256:${createHash("sha256").update(rawText, "utf8").digest("hex")}`;
-            const {forked, threadForkSpy} = await forkAt({messageId: "stale-id", messageFingerprint: rawFingerprint});
-
-            await expect(forked).rejects.toMatchObject({
-                code: -32602,
-                data: {forkPoint: {messageId: "stale-id", reason: "notFound"}},
-            });
-            expect(threadForkSpy).not.toHaveBeenCalled();
-        });
-
-        it('matches the fingerprint of the text the client saw, without a trailing heartbeat block', async () => {
-            const heartbeat = [
-                "<heartbeat>",
-                "<automation_id>daily-work-monitor</automation_id>",
-                "<decision>NOTIFY</decision>",
-                "<message>Nothing needs your attention.</message>",
-                "</heartbeat>",
-            ].join("\n");
-            const visibleText = "The monitor found nothing new.\n\n";
-            const visibleFingerprint = `sha256:${createHash("sha256").update(visibleText, "utf8").digest("hex")}`;
-            const {forked, threadForkSpy} = await forkAt({messageId: "stale-id", messageFingerprint: visibleFingerprint}, [
-                {id: "turn-1", items: [{type: "agentMessage", id: "item-1", text: `${visibleText}${heartbeat}`}]},
-                {id: "turn-2", items: [{type: "agentMessage", id: "item-2", text: "Later"}]},
-            ]);
-
-            await expect(forked).resolves.toMatchObject({
-                forkPoint: {boundary: "turn", messageId: "item-1", turnId: "turn-1", lastItemId: "item-1", matchedBy: "fingerprint"},
-            });
-            expect(threadForkSpy).toHaveBeenCalledWith(expect.objectContaining({lastTurnId: "turn-1"}));
-        });
-
-        it.each([
-            ["forkPoint", "item-1"],
-            ["forkPoint", null],
-            ["version", {version: 2, messageId: "item-1"}],
-            ["messageId", {messageId: "  "}],
-            ["messageId", {messageId: 7}],
-            ["messageFingerprint", {messageId: "item-1", messageFingerprint: `sha256:${"A".repeat(64)}`}],
-            ["messageFingerprint", {messageId: "item-1", messageFingerprint: "abc"}],
-            ["messageOccurrence", {messageId: "item-1", messageOccurrence: 0}],
-            ["messageOccurrence", {messageId: "item-1", messageOccurrence: 1.5}],
-        ])('rejects an invalid %s with the field in the error data', async (field, forkPoint) => {
-            const {forked, threadForkSpy} = await forkAt(forkPoint);
-
-            await expect(forked).rejects.toMatchObject({code: -32602, data: {forkPoint: {field}}});
-            expect(threadForkSpy).not.toHaveBeenCalled();
-        });
     });
 
     it('restores collaboration mode for resumed and loaded sessions', async () => {
@@ -2172,55 +2037,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         expect(airSkill?._meta).toEqual({jetbrains: {air: {version: 1, skillPath: "/workspace/.agents/skills/build/SKILL.md"}}});
     });
 
-    it('sends the client-neutral command presentation only to a client that opts in', async () => {
-        const mockFixture = createCodexMockTestFixture();
-        const codexAcpAgent = mockFixture.getCodexAcpAgent();
-        const skillPath = "/workspace/.agents/skills/build/SKILL.md";
-        vi.spyOn(mockFixture.getCodexAcpClient(), "listSkills").mockResolvedValue({
-            data: [{
-                cwd: "/workspace",
-                skills: [{name: "build", description: "Build", path: skillPath, scope: "repo", enabled: true, pluginId: null}],
-                errors: []
-            }]
-        });
-        const commands = async (sessionId: string, _meta: Record<string, unknown>) => {
-            // @ts-expect-error - exercising private helper
-            await codexAcpAgent.availableCommands.publish(createTestSessionState({
-                sessionId,
-                cwd: "/workspace",
-                clientCapabilities: ClientCapabilities.from({_meta}),
-            }));
-            const update = mockFixture.getAcpConnectionEvents([])
-                .filter(event => event.method === "sessionUpdate" && event.args[0].update.sessionUpdate === "available_commands_update")
-                .at(-1);
-            const byName = (name: string) => update?.args[0].update.availableCommands
-                .find((command: acp.AvailableCommand) => command.name === name);
-            return {skill: byName("$build"), plan: byName("plan"), goal: byName("goal"), compact: byName("compact")};
-        };
-
-        const neutral = await commands("neutral", {commandPresentation: {version: 1}});
-        expect(neutral.skill?._meta).toEqual({commandPresentation: {version: 1, kind: "skill", skillPath}});
-        expect(neutral.plan?._meta).toEqual({commandPresentation: {version: 1, action: {
-            kind: "setConfigOption",
-            configId: "collaboration_mode",
-            value: "plan",
-            resetValue: "default",
-            presentation: "state",
-        }}});
-        expect(neutral.goal?._meta).toEqual({commandPresentation: {version: 1, action: {kind: "prefixPrompt", presentation: "state"}}});
-        expect(neutral.compact?._meta).toBeUndefined();
-
-        const plain = await commands("plain", {commandPresentation: {version: 0}});
-        expect(plain.skill?._meta).toBeUndefined();
-        expect(plain.plan?._meta).toBeUndefined();
-
-        const both = await commands("both", {commandPresentation: {version: 1}, jetbrains: {air: {version: 1}}});
-        expect(both.skill?._meta).toEqual({
-            jetbrains: {air: {version: 1, skillPath}},
-            commandPresentation: {version: 1, kind: "skill", skillPath},
-        });
-    });
-
     it('does not offer the Visualize skill, whose output ACP clients cannot render', async () => {
         const mockFixture = createCodexMockTestFixture();
         const codexAcpAgent = mockFixture.getCodexAcpAgent();
@@ -2581,49 +2397,25 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         expect(mockFixture.getAcpConnectionDump([])).toContain("Context compacted");
     });
 
-    it('handles goal slash commands through Codex app server', async () => {
-        const { mockFixture, turnStartSpy } = setupPromptFixture();
-        const goalRunSpy = vi.spyOn(mockFixture.getCodexAppServerClient(), "runGoalSet")
-            .mockImplementation(async (_params, _onTurnStarted, _runtimeEffectsGraceMs, onGoalSet) => {
-                onGoalSet?.(createThreadGoal());
-                return {
-                    threadId: "session-id",
-                    turn: createTurn("goal-turn-id", "completed"),
-                };
+    it('handles goal slash commands without starting a continuation when Codex starts no turn', async () => {
+        const {mockFixture, turnStartSpy} = setupPromptFixture();
+        const appServer = mockFixture.getCodexAppServerClient();
+        const goalRunSpy = vi.spyOn(appServer, "runGoalSet").mockResolvedValue(null);
+        const goalClearSpy = vi.spyOn(appServer, "runGoalClear").mockResolvedValue(undefined);
+
+        for (const command of ["Ship the migration and keep tests green", "pause", "resume", "clear"]) {
+            const response = await mockFixture.getCodexAcpAgent().prompt({
+                sessionId: "session-id",
+                prompt: [{type: "text", text: `/goal ${command}`}],
             });
-        const goalClearSpy = vi.spyOn(mockFixture.getCodexAppServerClient(), "runGoalClear")
-            .mockResolvedValue(undefined);
+            expect(response.stopReason).toBe("end_turn");
+        }
 
-        await mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{ type: "text", text: "/goal Ship the migration and keep tests green" }],
-        });
-        await mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{ type: "text", text: "/goal pause" }],
-        });
-        await mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{ type: "text", text: "/goal resume" }],
-        });
-        await mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{ type: "text", text: "/goal clear" }],
-        });
-
-        expect(goalRunSpy).toHaveBeenNthCalledWith(1, {
-            threadId: "session-id",
-            objective: "Ship the migration and keep tests green",
-            status: "active",
-        }, expect.any(Function));
-        expect(goalRunSpy).toHaveBeenNthCalledWith(2, {
-            threadId: "session-id",
-            status: "paused",
-        }, undefined, undefined, expect.any(Function));
-        expect(goalRunSpy).toHaveBeenNthCalledWith(3, {
-            threadId: "session-id",
-            status: "active",
-        }, expect.any(Function));
+        expect(goalRunSpy.mock.calls.map(([params]) => params)).toEqual([
+            {threadId: "session-id", objective: "Ship the migration and keep tests green", status: "active"},
+            {threadId: "session-id", status: "paused"},
+            {threadId: "session-id", status: "active"},
+        ]);
         expect(goalClearSpy).toHaveBeenCalledWith({ threadId: "session-id" });
         expect(turnStartSpy).not.toHaveBeenCalled();
     });
@@ -2938,7 +2730,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 threadId: "session-id",
                 objective: "Ship the migration and keep tests green",
                 status: "active",
-            }, undefined, undefined).finally(() => {
+            }).finally(() => {
                 resultSettled = true;
             });
 
@@ -3014,7 +2806,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             threadId: "session-id",
             objective: "Ship the migration and keep tests green",
             status: "active",
-        }, undefined, undefined).finally(() => {
+        }).finally(() => {
             resultSettled = true;
         });
 
@@ -3081,7 +2873,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 threadId: "session-id",
                 objective: "Ship the migration and keep tests green",
                 status: "active",
-            }, undefined, undefined).finally(() => {
+            }).finally(() => {
                 resultSettled = true;
             });
 
@@ -3243,7 +3035,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
                 threadId: "session-id",
                 objective: "Ship the migration and keep tests green",
                 status: "active",
-            }, undefined, undefined).finally(() => {
+            }).finally(() => {
                 resultSettled = true;
             });
 
@@ -3392,11 +3184,11 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         }, controller.signal);
 
         await vi.waitFor(() => {
-            expect(goalRunSpy).toHaveBeenCalledWith({
+            expect(goalRunSpy.mock.calls[0]?.[0]).toEqual({
                 threadId: "session-id",
                 objective: "Ship the migration and keep tests green",
                 status: "active",
-            }, expect.any(Function));
+            });
         });
 
         controller.abort();
@@ -3482,83 +3274,11 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         await expect(promptPromise).resolves.toMatchObject({stopReason: "cancelled"});
     });
 
-    it('controls an active goal through the out-of-band session extension', async () => {
-        const { mockFixture, sessionState, turnStartSpy } = setupPromptFixture();
-        // @ts-expect-error - registering local session state for the extension request path
-        mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
-        const pausedGoal = createThreadGoal({status: "paused", timeUsedSeconds: 12});
-        const activeGoal = createThreadGoal({status: "active", timeUsedSeconds: 12});
-        const setGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "setGoal")
-            .mockImplementation(async (_sessionId, _objective, _onTurnStarted, onGoalSet) => {
-                onGoalSet?.(activeGoal);
-                return null;
-            });
-        const setStatusSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "setGoalStatus")
-            .mockResolvedValue(pausedGoal);
-        const resumeGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "resumeGoal")
-            .mockImplementation(async (_sessionId, _onTurnStarted, onGoalSet) => {
-                onGoalSet?.(activeGoal);
-                return null;
-            });
-        const clearGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "clearGoal").mockResolvedValue(undefined);
-        const getGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "getGoal").mockResolvedValue(activeGoal);
-        mockFixture.clearAcpConnectionDump();
-
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "set",
-            objective: "Replace the objective",
-        })).resolves.toEqual({});
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "pause",
-        })).resolves.toEqual({});
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "resume",
-        })).resolves.toEqual({});
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "clear",
-        })).resolves.toEqual({});
-
-        expect(setGoalSpy).toHaveBeenCalledWith("session-id", "Replace the objective");
-        expect(setStatusSpy).toHaveBeenNthCalledWith(1, "session-id", "paused");
-        expect(resumeGoalSpy).toHaveBeenCalledWith("session-id", undefined, expect.any(Function));
-        expect(clearGoalSpy).toHaveBeenCalledWith("session-id");
-        expect(getGoalSpy).not.toHaveBeenCalled();
-        expect(turnStartSpy).not.toHaveBeenCalled();
-        const goalUpdates = mockFixture.getAcpConnectionEvents([]).filter(event =>
-            event.method === "sessionUpdate"
-            && "args" in event
-            && event.args[0]?.update?.sessionUpdate === "session_info_update"
-        );
-        expect(goalUpdates).toEqual(expect.arrayContaining([
-            expect.objectContaining({
-                args: [expect.objectContaining({
-                    update: expect.objectContaining({
-                        _meta: {jetbrains: {air: {version: 1, goal: expect.objectContaining({status: "paused"})}}},
-                    }),
-                })],
-            }),
-            expect.objectContaining({
-                args: [expect.objectContaining({
-                    update: expect.objectContaining({
-                        _meta: {jetbrains: {air: {version: 1, goal: expect.objectContaining({status: "active"})}}},
-                    }),
-                })],
-            }),
-            expect.objectContaining({
-                args: [expect.objectContaining({
-                    update: expect.objectContaining({
-                        _meta: {jetbrains: {air: {version: 1, goal: null}}},
-                    }),
-                })],
-            }),
-        ]));
-    });
-
-    it('does not start a continuation turn when goal set routes no app-server turn', async () => {
+    it.each([
+        {actions: ["set"]},
+        {actions: ["resume"]},
+        {actions: ["set", "pause"]},
+    ])('leaves goal continuation to Codex after $actions during a prompt', async ({actions}) => {
         const {mockFixture, sessionState, turnStartSpy} = setupPromptFixture();
         // @ts-expect-error - registering local session state for the extension request path
         mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
@@ -3566,8 +3286,7 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")
             .mockReset()
             .mockReturnValueOnce(activeTurnCompleted.promise);
-        const goal = createThreadGoal({objective: "Finish the migration", status: "active"});
-        const setGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "setGoal").mockResolvedValue(null);
+        vi.spyOn(mockFixture.getCodexAppServerClient(), "runGoalSet").mockResolvedValue(null);
 
         const activePrompt = mockFixture.getCodexAcpAgent().prompt({
             sessionId: "session-id",
@@ -3575,21 +3294,18 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
         await vi.waitFor(() => expect(turnStartSpy).toHaveBeenCalledTimes(1));
 
-        // Codex 0.156.1 continues an active goal on its own; codex-acp must not race it with a
-        // synthetic "Continue working toward the active goal." turn of its own.
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "set",
-            objective: goal.objective,
-        })).resolves.toEqual({});
-        expect(setGoalSpy).toHaveBeenCalledWith("session-id", goal.objective);
-        expect(turnStartSpy).toHaveBeenCalledTimes(1);
+        for (const action of actions) {
+            await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
+                sessionId: "session-id", action, ...(action === "set" && {objective: "Finish the migration"}),
+            })).resolves.toEqual({});
+        }
 
         activeTurnCompleted.resolve({
             threadId: "session-id",
             turn: createTurn("turn-id", "completed"),
         });
         await expect(activePrompt).resolves.toMatchObject({stopReason: "end_turn"});
+        expect(turnStartSpy).toHaveBeenCalledTimes(1);
     });
 
     it('serializes a steering turn-start behind an in-flight v2 prompt', async () => {
@@ -3654,380 +3370,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         }));
     });
 
-    it('does not start a continuation turn when resume routes no app-server turn', async () => {
-        const {mockFixture, sessionState, turnStartSpy} = setupPromptFixture();
-        // @ts-expect-error - registering local session state for the extension request path
-        mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
-        const goal = createThreadGoal({objective: "Finish the migration", status: "active"});
-        const resumeGoalSpy = vi.spyOn(mockFixture.getCodexAcpClient(), "resumeGoal")
-            .mockImplementation(async (_sessionId, _onTurnStarted, onGoalSet) => {
-                onGoalSet?.(goal);
-                return null;
-            });
-
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "resume",
-        })).resolves.toEqual({});
-
-        expect(resumeGoalSpy).toHaveBeenCalledWith("session-id", undefined, expect.any(Function));
-        expect(turnStartSpy).not.toHaveBeenCalled();
-    });
-
-    it('does not start queued goal work after the goal is paused', async () => {
-        const {mockFixture, sessionState, turnStartSpy} = setupPromptFixture();
-        // @ts-expect-error - registering local session state for the extension request path
-        mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
-        const activeTurnCompleted = deferred<TurnCompletedNotification>();
-        vi.spyOn(mockFixture.getCodexAppServerClient(), "awaitTurnCompleted")
-            .mockReset()
-            .mockReturnValue(activeTurnCompleted.promise);
-        const goal = createThreadGoal({objective: "Finish the migration", status: "active"});
-        vi.spyOn(mockFixture.getCodexAcpClient(), "setGoal")
-            .mockImplementation(async (_sessionId, _objective, _onTurnStarted, onGoalSet) => {
-                onGoalSet?.(goal);
-                return null;
-            });
-        vi.spyOn(mockFixture.getCodexAcpClient(), "setGoalStatus")
-            .mockResolvedValue(createThreadGoal({objective: goal.objective, status: "paused"}));
-
-        const activePrompt = mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{type: "text", text: "Work already in progress"}],
-        });
-        await vi.waitFor(() => expect(turnStartSpy).toHaveBeenCalledTimes(1));
-        const setGoal = mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "set",
-            objective: goal.objective,
-        });
-        await flushAsyncWork();
-        await mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "pause",
-        });
-
-        activeTurnCompleted.resolve({
-            threadId: "session-id",
-            turn: createTurn("turn-id", "completed"),
-        });
-        await expect(activePrompt).resolves.toMatchObject({stopReason: "end_turn"});
-        await expect(setGoal).resolves.toEqual({});
-        expect(turnStartSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not duplicate an app-server-routed goal turn', async () => {
-        const {mockFixture, sessionState, turnStartSpy} = setupPromptFixture();
-        // @ts-expect-error - registering local session state for the extension request path
-        mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
-        const goal = createThreadGoal({objective: "Finish the migration", status: "active"});
-        vi.spyOn(mockFixture.getCodexAcpClient(), "setGoal")
-            .mockImplementation(async (_sessionId, _objective, _onTurnStarted, onGoalSet) => {
-                onGoalSet?.(goal);
-                return {
-                    threadId: "session-id",
-                    turn: createTurn("routed-goal-turn", "completed"),
-                };
-            });
-        const getGoal = vi.spyOn(mockFixture.getCodexAcpClient(), "getGoal");
-
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "set",
-            objective: goal.objective,
-        })).resolves.toEqual({});
-
-        expect(getGoal).not.toHaveBeenCalled();
-        expect(turnStartSpy).not.toHaveBeenCalled();
-    });
-
-    it('forwards goal work set before the first prompt', async () => {
-        const {mockFixture, sessionState} = setupPromptFixture();
-        // @ts-expect-error - registering local session state for the extension request path
-        mockFixture.getCodexAcpAgent().sessions.set("session-id", sessionState);
-        const goal = createThreadGoal({objective: "Finish the migration", status: "active"});
-        vi.spyOn(mockFixture.getCodexAcpClient(), "setGoal")
-            .mockImplementation(async (_sessionId, _objective, _onTurnStarted, onGoalSet) => {
-                mockFixture.sendServerNotification({
-                    method: "thread/goal/updated",
-                    params: {threadId: "session-id", turnId: null, goal},
-                });
-                onGoalSet?.(goal);
-                mockFixture.sendServerNotification({
-                    method: "item/agentMessage/delta",
-                    params: {threadId: "session-id", turnId: "routed-goal-turn", itemId: "message", delta: "Working on it"},
-                });
-                return {
-                    threadId: "session-id",
-                    turn: createTurn("routed-goal-turn", "completed"),
-                };
-            });
-        mockFixture.clearAcpConnectionDump();
-
-        await expect(mockFixture.getCodexAcpAgent().extMethod(GOAL_CONTROL_METHOD, {
-            sessionId: "session-id",
-            action: "set",
-            objective: goal.objective,
-        })).resolves.toEqual({});
-        await mockFixture.getCodexAcpClient().waitForSessionNotifications("session-id");
-
-        const updates = mockFixture.getAcpConnectionEvents([])
-            .filter(event => event.method === "sessionUpdate" && "args" in event)
-            .map(event => event.args[0]?.update);
-        expect(updates).toEqual(expect.arrayContaining([
-            expect.objectContaining({
-                sessionUpdate: "session_info_update",
-                _meta: {jetbrains: {air: {version: 1, goal: expect.objectContaining({objective: goal.objective})}}},
-            }),
-            expect.objectContaining({
-                sessionUpdate: "agent_message_chunk",
-                content: expect.objectContaining({text: "Working on it"}),
-            }),
-        ]));
-    });
-
-    it('refuses a goal set whose pre-prompt subscription settles after a rewind began', async () => {
-        const turns = [
-            {...createHarnessTurn("completed", "turn-1"), itemsView: "summary" as const, items: [harnessUserMessageItem("c1", "First")]},
-            {...createHarnessTurn("completed", "turn-2"), itemsView: "summary" as const, items: [harnessUserMessageItem("c2", "Second")]},
-        ];
-        let finishRevert: () => void = () => {};
-        const reverting = new Promise<void>(resolve => { finishRevert = resolve; });
-        const reverts: unknown[] = [];
-        const client = await connectSession(1, {
-            v1ClientCapabilities: {session: {cursors: {}}, _meta: {jetbrains: {air: {version: 1, capabilities: ["sessionRewind"]}}}} as never,
-            codexResponses: {
-                "thread/start": async () => ({
-                    ...(harnessCodexResponse("thread/start") as object),
-                    thread: {...createHarnessThread(), historyMode: "paginated"},
-                }),
-                "thread/turns/list": async () => ({data: turns, nextCursor: null}),
-                "thread/revert": async params => {
-                    reverts.push(params);
-                    await reverting;
-                    return {thread: createHarnessThread(), turnsBackwardsCursor: null, itemsBackwardsCursor: null};
-                },
-            },
-        });
-        try {
-            const codexAcpClient = (client.agent as unknown as {codexAcpClient: CodexAcpClient}).codexAcpClient;
-            const setGoal = vi.spyOn(codexAcpClient, "setGoal").mockResolvedValue(undefined as never);
-            let releaseSubscription: () => void = () => {};
-            const subscriptionHeld = new Promise<void>(resolve => { releaseSubscription = resolve; });
-            const subscribe = codexAcpClient.subscribeToSessionEvents.bind(codexAcpClient);
-            const subscribeSpy = vi.spyOn(codexAcpClient, "subscribeToSessionEvents")
-                .mockImplementation(async (...args: Parameters<CodexAcpClient["subscribeToSessionEvents"]>) => {
-                    await subscriptionHeld;
-                    return subscribe(...args);
-                });
-
-            const goal = client.request("_session/goal", {sessionId: harnessSessionId, action: "set", objective: "Ship"});
-            await vi.waitFor(() => expect(subscribeSpy).toHaveBeenCalled());
-            const rewinding = client.request("_session/rewind", {sessionId: harnessSessionId, cursorId: "before:turn-2"});
-            await vi.waitFor(() => expect(reverts).toHaveLength(1));
-            releaseSubscription();
-
-            await expect(goal).rejects.toMatchObject({code: -32600});
-            expect(setGoal).not.toHaveBeenCalled();
-            finishRevert();
-            await expect(rewinding).resolves.toEqual({rewound: true});
-        } finally {
-            client.connection.close();
-        }
-    });
-
-    it('forwards goal work set before the first prompt again after the app-server restarted', async () => {
-        const fixture = createRecoveryFixture();
-        await initializeRecoveryFixture(fixture, true);
-        const {sessionId} = await fixture.agent.newSession({cwd: "/work", mcpServers: []});
-        const goal = {threadId: sessionId, objective: "ship it", status: "paused", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2};
-        fixture.answers.set("thread/goal/set", (_params, server) => {
-            setImmediate(() => server.rpc.notify({method: "thread/goal/updated", params: {threadId: sessionId, turnId: null, goal}}));
-            return {goal};
-        });
-        const agentMessages = () => fixture.updates()
-            .filter(({sessionId: id, update}) => id === sessionId && update["sessionUpdate"] === "agent_message_chunk")
-            .map(({update}) => (update["content"] as {text?: string}).text);
-        const goalWork = async (delta: string) => {
-            await fixture.agent.extMethod(GOAL_CONTROL_METHOD, {sessionId, action: "pause"});
-            fixture.current().rpc.notify({
-                method: "item/agentMessage/delta",
-                params: {threadId: sessionId, turnId: "goal-turn", itemId: `message-${delta}`, delta},
-            });
-            await vi.waitFor(() => expect(agentMessages()).toContain(delta));
-        };
-
-        await goalWork("before the restart");
-        await fixture.kill();
-        await goalWork("after the restart");
-
-        expect(fixture.servers).toHaveLength(2);
-        expect(requestsOfRecoveryServer(fixture.current(), "thread/resume")).toHaveLength(1);
-    });
-
-    it('reports a hook that blocks goal work set before the first prompt as a typed session failure', async () => {
-        const fixture = createRecoveryFixture();
-        await initializeRecoveryFixture(fixture, true);
-        const {sessionId} = await fixture.agent.newSession({cwd: "/work", mcpServers: []});
-        const goal = {threadId: sessionId, objective: "ship it", status: "paused", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2};
-        fixture.answers.set("thread/goal/set", (_params, server) => {
-            setImmediate(() => server.rpc.notify({method: "thread/goal/updated", params: {threadId: sessionId, turnId: null, goal}}));
-            return {goal};
-        });
-        const failures = () => fixture.updates()
-            .filter(({sessionId: id, update}) => id === sessionId && update["sessionUpdate"] === "session_info_update")
-            .map(({update}) => (update["_meta"] as {jetbrains?: {air?: {sessionFailure?: {id: string, title: string}}}})
-                .jetbrains?.air?.sessionFailure)
-            .filter(failure => failure !== undefined);
-
-        await fixture.agent.extMethod(GOAL_CONTROL_METHOD, {sessionId, action: "pause"});
-        fixture.current().rpc.notify({method: "hook/completed", params: {threadId: sessionId, turnId: "goal-turn", run: {
-            id: "preToolUse:0", eventName: "preToolUse", handlerType: "command", executionMode: "sync", scope: "turn",
-            sourcePath: "/hooks/config.toml", source: "user", displayOrder: 0n, status: "blocked", statusMessage: null,
-            startedAt: 1n, completedAt: 1n, durationMs: 1n, entries: [{kind: "feedback", text: "not in goal work"}],
-        }}} as ServerNotification);
-
-        await vi.waitFor(() => expect(failures()).toEqual([expect.objectContaining({
-            id: expect.stringMatching(new RegExp(`^${sessionId}:notice:`)),
-            title: "PreToolUse hook blocked the tool call — not in goal work",
-        })]));
-    });
-
-    it('keeps tracking a Codex-started goal turn after goal control replaced the baseline turn tracker', async () => {
-        const fixture = createRecoveryFixture();
-        await initializeRecoveryFixture(fixture, true);
-        const {sessionId} = await fixture.agent.newSession({cwd: "/work", mcpServers: []});
-        const goal = {threadId: sessionId, objective: "ship it", status: "paused", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2};
-        fixture.answers.set("thread/goal/set", (_params, server) => {
-            setImmediate(() => server.rpc.notify({method: "thread/goal/updated", params: {threadId: sessionId, turnId: null, goal}}));
-            return {goal};
-        });
-        // @ts-expect-error - read the session state the tracker updates
-        const sessionState = () => fixture.agent.sessions.get(sessionId) as {codexReportedRunningTurnId: string | null};
-
-        await fixture.agent.extMethod(GOAL_CONTROL_METHOD, {sessionId, action: "pause"});
-        fixture.current().rpc.notify({
-            method: "turn/started",
-            params: {threadId: sessionId, turn: createTurn("goal-turn", "inProgress")},
-        });
-        await vi.waitFor(() => expect(sessionState().codexReportedRunningTurnId).toBe("goal-turn"));
-
-        fixture.current().rpc.notify({
-            method: "turn/completed",
-            params: {threadId: sessionId, turn: createTurn("goal-turn", "completed")},
-        });
-        await vi.waitFor(() => expect(sessionState().codexReportedRunningTurnId).toBeNull());
-    });
-
-    it('cancels a permission request of goal work set before the first prompt when its app-server dies', async () => {
-        const fixture = createRecoveryFixture();
-        await initializeRecoveryFixture(fixture, true);
-        const {sessionId} = await fixture.agent.newSession({cwd: "/work", mcpServers: []});
-        const goal = {threadId: sessionId, objective: "ship it", status: "paused", tokenBudget: null, tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2};
-        fixture.answers.set("thread/goal/set", (_params, server) => {
-            setImmediate(() => server.rpc.notify({method: "thread/goal/updated", params: {threadId: sessionId, turnId: null, goal}}));
-            return {goal};
-        });
-        let permissionSignal: AbortSignal | undefined;
-        fixture.acp.request.mockImplementation(async (method: string, _params: unknown, options?: {cancellationSignal?: AbortSignal}) => {
-            if (method === "session/request_permission") {
-                permissionSignal = options?.cancellationSignal;
-                return await new Promise(() => {});
-            }
-            return {};
-        });
-        await fixture.agent.extMethod(GOAL_CONTROL_METHOD, {sessionId, action: "pause"});
-        const approval = fixture.current().rpc.requestHandlers.get("item/commandExecution/requestApproval")!({
-            threadId: sessionId, turnId: "goal-turn", itemId: "cmd-1", command: "rm -rf build", cwd: "/work", reason: null,
-            availableDecisions: ["accept", "decline", "cancel"],
-        });
-        await vi.waitFor(() => expect(permissionSignal).toBeDefined());
-
-        await fixture.kill();
-
-        expect(permissionSignal!.aborted).toBe(true);
-        await expect(approval).resolves.toEqual({decision: "cancel"});
-    });
-
-    it.each([1, 2] as const)('hands a standard child approval of goal work set before the first prompt to the child interactions on ACP v%s', async (version) => {
-        const worker = "worker";
-        const childSessionId = `${harnessSessionId}:subagent:${worker}`;
-        const h = await connectSession(version, {
-            v1ClientCapabilities: {subagents: {}} as acp.ClientCapabilities,
-            // The client never answers: only the child interactions withdraw the request when the child turn ends.
-            onRequestPermission: () => new Promise(() => {}),
-        });
-        try {
-            const goal: ThreadGoal = {
-                threadId: harnessSessionId, objective: "ship it", status: "paused", tokenBudget: null,
-                tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2,
-            };
-            h.setCodexResponse("thread/goal/set", async () => {
-                setImmediate(() => h.emit({method: "thread/goal/updated", params: {threadId: harnessSessionId, turnId: null, goal}}));
-                return {goal};
-            });
-            // Goal control replaces the baseline turn tracker of a session that has not run a prompt.
-            await h.request(GOAL_CONTROL_METHOD, {sessionId: harnessSessionId, action: "pause"});
-            h.emit(harnessItemStarted({
-                type: "subAgentActivity", model: null, reasoningEffort: null, id: `activity-${worker}`,
-                agentThreadId: worker, agentPath: `/root/${worker}`, kind: "started",
-            }));
-            const childTurn = harnessTurnStarted("child-turn");
-            h.emit({...childTurn, params: {...childTurn.params, threadId: worker}} as ServerNotification);
-            await h.waitForNotifications();
-
-            const pending = h.triggerApproval("item/commandExecution/requestApproval", {
-                threadId: worker, turnId: "child-turn", itemId: "child-command", command: "echo hello", cwd: harnessCwd,
-                commandActions: [], reason: null, availableDecisions: ["accept", "decline"],
-            });
-            await vi.waitFor(() => expect(h.transcript.flatMap(entry =>
-                "permissionRequest" in entry ? [entry.permissionRequest.sessionId] : [])).toEqual([childSessionId]));
-            const childCompleted = harnessTurnCompleted("child-turn");
-            h.emit({...childCompleted, params: {...childCompleted.params, threadId: worker}} as ServerNotification);
-
-            await expect(Promise.race([pending, new Promise(resolve => setTimeout(() => resolve("still pending"), 2_000))]))
-                .resolves.toEqual({decision: "cancel"});
-        } finally {
-            await h.waitForNotifications();
-            h.connection.close();
-        }
-    });
-
-    it.each([1, 2] as const)('streams a standard child that Codex starts before its activity during goal work set before the first prompt on ACP v%s', async (version) => {
-        const worker = "worker";
-        const childSessionId = `${harnessSessionId}:subagent:${worker}`;
-        const h = await connectSession(version, {v1ClientCapabilities: {subagents: {}} as acp.ClientCapabilities});
-        try {
-            const goal: ThreadGoal = {
-                threadId: harnessSessionId, objective: "ship it", status: "paused", tokenBudget: null,
-                tokensUsed: 0, timeUsedSeconds: 0, createdAt: 1, updatedAt: 2,
-            };
-            h.setCodexResponse("thread/goal/set", async () => {
-                setImmediate(() => h.emit({method: "thread/goal/updated", params: {threadId: harnessSessionId, turnId: null, goal}}));
-                return {goal};
-            });
-            // Goal control replaces the baseline turn tracker of a session that has not run a prompt.
-            await h.request(GOAL_CONTROL_METHOD, {sessionId: harnessSessionId, action: "pause"});
-            // Codex can report the spawned thread before the parent's activity item names it.
-            h.emit({method: "thread/started", params: {thread: {
-                ...createHarnessThread(), id: worker, parentThreadId: harnessSessionId,
-                source: {subAgent: {thread_spawn: {parent_thread_id: harnessSessionId, depth: 1, agent_path: `/root/${worker}`,
-                    agent_nickname: null, agent_role: null}}},
-            }}} as ServerNotification);
-            const childTurn = harnessTurnStarted("child-turn");
-            h.emit({...childTurn, params: {...childTurn.params, threadId: worker}} as ServerNotification);
-            const delta = harnessAgentMessageDelta("Already working", "child-turn", "first");
-            h.emit({...delta, params: {...delta.params, threadId: worker}} as ServerNotification);
-            await h.waitForNotifications();
-
-            await vi.waitFor(() => expect(h.scopedUpdates.some(entry => entry.sessionId === childSessionId
-                && entry.update.sessionUpdate === "agent_message_chunk")).toBe(true));
-        } finally {
-            await h.waitForNotifications();
-            h.connection.close();
-        }
-    });
-
     it('ignores an older goal refresh that completes after a newer refresh', async () => {
         const mockFixture = createCodexMockTestFixture();
         const codexAcpAgent = mockFixture.getCodexAcpAgent();
@@ -4043,10 +3385,10 @@ describe('ACP server test', { timeout: 40_000 }, () => {
             .mockReturnValueOnce(currentResponse.promise);
 
         // @ts-expect-error - exercising the private refresh interleaving directly
-        const stalePublish = codexAcpAgent.publishCurrentGoal(sessionState, 0, true);
+        const stalePublish = codexAcpAgent.publishCurrentGoal(sessionState, 0);
         await vi.waitFor(() => expect(getGoal).toHaveBeenCalledTimes(1));
         // @ts-expect-error - exercising the private refresh interleaving directly
-        const currentPublish = codexAcpAgent.publishCurrentGoal(sessionState, 0, true);
+        const currentPublish = codexAcpAgent.publishCurrentGoal(sessionState, 0);
         currentResponse.resolve(currentGoal);
         await currentPublish;
         staleResponse.resolve(staleGoal);
@@ -4118,134 +3460,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         });
         await flushAsyncWork();
         expect(mockFixture.getAcpConnectionDump([])).not.toContain("leaked goal output");
-    });
-
-    it('does not hang when goal set starts no continuation turn', async () => {
-        const mockFixture = createCodexMockTestFixture();
-        const codexAppServerClient = mockFixture.getCodexAppServerClient();
-        const goal = createThreadGoal({updatedAt: 1710000300});
-        const threadGoalSetSpy = vi.spyOn(codexAppServerClient, "threadGoalSet")
-            .mockResolvedValue({ goal });
-        const awaitTurnCompletedSpy = vi.spyOn(codexAppServerClient, "awaitTurnCompleted");
-        let resultSettled = false;
-
-        const resultPromise = codexAppServerClient.runGoalSet({
-            threadId: "session-id",
-            objective: "Ship the migration and keep tests green",
-            status: "active",
-        }, undefined, 0).finally(() => {
-            resultSettled = true;
-        });
-
-        await vi.waitFor(() => {
-            expect(threadGoalSetSpy).toHaveBeenCalledWith({
-                threadId: "session-id",
-                objective: "Ship the migration and keep tests green",
-                status: "active",
-            });
-        });
-        await flushAsyncWork();
-        expect(resultSettled).toBe(false);
-
-        mockFixture.sendServerNotification({
-            method: "thread/goal/updated",
-            params: {
-                threadId: "session-id",
-                turnId: null,
-                goal,
-            },
-        });
-
-        await expect(resultPromise).resolves.toBeNull();
-        expect(awaitTurnCompletedSpy).not.toHaveBeenCalled();
-    });
-
-    it('keeps goal set pending after elapsed startup time until a turn is routed', async () => {
-        vi.useFakeTimers();
-        try {
-            const mockFixture = createCodexMockTestFixture();
-            const codexAppServerClient = mockFixture.getCodexAppServerClient();
-            const goal = createThreadGoal({updatedAt: 1710000400});
-            vi.spyOn(codexAppServerClient, "threadGoalSet")
-                .mockResolvedValue({ goal });
-            const awaitTurnCompletedSpy = vi.spyOn(codexAppServerClient, "awaitTurnCompleted")
-                .mockResolvedValue({
-                    threadId: "session-id",
-                    turn: createTurn("goal-turn-id", "completed"),
-                });
-            let resultSettled = false;
-
-            const resultPromise = codexAppServerClient.runGoalSet({
-                threadId: "session-id",
-                objective: "Ship the migration and keep tests green",
-                status: "active",
-            }, undefined, undefined).finally(() => {
-                resultSettled = true;
-            });
-
-            await Promise.resolve();
-            await vi.advanceTimersByTimeAsync(10_000);
-            await Promise.resolve();
-            expect(resultSettled).toBe(false);
-
-            mockFixture.sendServerNotification({
-                method: "thread/goal/updated",
-                params: {
-                    threadId: "session-id",
-                    turnId: null,
-                    goal,
-                },
-            });
-            await Promise.resolve();
-            expect(resultSettled).toBe(false);
-
-            mockFixture.sendServerNotification({
-                method: "item/agentMessage/delta",
-                params: {
-                    threadId: "session-id",
-                    turnId: "goal-turn-id",
-                    itemId: "goal-message-id",
-                    delta: "late goal output",
-                },
-            });
-
-            await Promise.resolve();
-            await Promise.resolve();
-            await vi.advanceTimersByTimeAsync(0);
-            expect(resultSettled).toBe(false);
-
-            mockFixture.sendServerNotification(createTurnCompletedNotification("session-id", "goal-turn-id"));
-            await vi.advanceTimersByTimeAsync(0);
-            await expect(resultPromise).resolves.toMatchObject({
-                threadId: "session-id",
-                turn: {
-                    id: "goal-turn-id",
-                    status: "completed",
-                },
-            });
-            expect(awaitTurnCompletedSpy).not.toHaveBeenCalled();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    it('completes the /goal command without a continuation turn when app server starts no turn', async () => {
-        const { mockFixture, turnStartSpy } = setupPromptFixture();
-        const goalRunSpy = vi.spyOn(mockFixture.getCodexAppServerClient(), "runGoalSet")
-            .mockResolvedValue(null);
-
-        const response = await mockFixture.getCodexAcpAgent().prompt({
-            sessionId: "session-id",
-            prompt: [{ type: "text", text: "/goal Ship the migration and keep tests green" }],
-        });
-
-        expect(response.stopReason).toBe("end_turn");
-        expect(goalRunSpy).toHaveBeenCalledWith({
-            threadId: "session-id",
-            objective: "Ship the migration and keep tests green",
-            status: "active",
-        }, expect.any(Function));
-        expect(turnStartSpy).not.toHaveBeenCalled();
     });
 
     it('reports missing goal slash command input', async () => {

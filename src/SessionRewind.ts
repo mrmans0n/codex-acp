@@ -1,14 +1,12 @@
 import {RequestError} from "@agentclientprotocol/sdk/unstable";
 import type {CodexAppServerClient} from "./CodexAppServerClient";
-import type {Thread} from "./app-server/v2";
 import {logger} from "./Logger";
 import type {CursorTurn} from "./SessionCursors";
 
 /**
- * `session/rewind` and `_session/rewind` (AIR or a client-neutral client to agent): remove a user message and
- * everything after it from the context of the same session. The position is a session cursor, see
- * `SessionCursors.ts`: the one before the user message to drop. Codex cuts whole turns with `thread/revert`,
- * which persists the cut.
+ * `session/rewind` and `_session/rewind` (AIR to agent): remove a user message and everything after it from
+ * the context of the same session. The position is a session cursor, see `SessionCursors.ts`: the one before
+ * the user message to drop. Codex cuts whole turns with `thread/revert`, which persists the cut.
  *
  * Every `thread/revert` call, even a failing one, reloads the thread: that interrupts a running turn and
  * kills the background terminals. So what stops a rewind is decided before the call. `session/rewind` ends
@@ -16,25 +14,6 @@ import type {CursorTurn} from "./SessionCursors";
  * that nothing changed. `rewound: true` means that the cut is live and persisted.
  */
 export const SESSION_REWIND_METHOD = "_session/rewind";
-
-/** The top-level `_meta` key of the client-neutral session rewind. */
-export const NEUTRAL_SESSION_REWIND_META_KEY = "sessionRewind";
-
-/**
- * Whether the client opted into the client-neutral session rewind with
- * `clientCapabilities._meta.sessionRewind: {version}`, an integer of at least 1.
- */
-export function clientRequestsNeutralSessionRewind(capabilities: {_meta?: Record<string, unknown> | null} | null | undefined): boolean {
-    const declared = capabilities?._meta?.[NEUTRAL_SESSION_REWIND_META_KEY];
-    if (typeof declared !== "object" || declared === null || Array.isArray(declared)) return false;
-    const version = (declared as {version?: unknown}).version;
-    return typeof version === "number" && Number.isInteger(version) && version >= 1;
-}
-
-/** The agent side of the client-neutral session rewind, for the `initialize` `_meta`. */
-export function neutralSessionRewindCapability(): {version: number} {
-    return {version: 1};
-}
 
 export type SessionRewindRequest = {
     sessionId: string;
@@ -47,15 +26,9 @@ export type SessionRewindResponse =
     | {rewound: true}
     | {rewound: false; reason: SessionRewindReason};
 
-/** Only a thread with paginated history can be reverted. */
-export function isRewindableThread(thread: Pick<Thread, "ephemeral" | "historyMode">): boolean {
-    return !thread.ephemeral && thread.historyMode === "paginated";
-}
-
 export type SessionRewindDependencies = {
     codexClient: Pick<CodexAppServerClient, "threadRevert" | "threadTurnPages" | "backgroundTerminalPages">;
     threadId: string;
-    /** See {@link isRewindableThread}. */
     rewindable: boolean;
     /** Codex runs a turn, also one that it started on its own. */
     isCodexTurnRunning(): boolean;

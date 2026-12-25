@@ -5,9 +5,10 @@ import {createAcpAgentRouter} from '../../AcpAgentRouter';
 import {CodexAcpServer} from '../../CodexAcpServer';
 import {CodexAcpClient, type JsonObject} from '../../CodexAcpClient';
 import {CodexAppServerClient} from '../../CodexAppServerClient';
+import type {CursorUpdate} from '../../SessionCursors';
 import {ZERO_TOKEN_COUNT} from '../../TokenCount';
 import type {ServerNotification} from '../../app-server';
-import type {Thread, ThreadItem, Turn, TurnStatus} from '../../app-server/v2';
+import type {Thread, ThreadGoal, ThreadItem, Turn, TurnStatus} from '../../app-server/v2';
 import type {McpStartupResult} from '../../mcp/McpStartupTracker';
 import type {McpOverAcpToHttp} from '../../McpServerConfig';
 import {createTestModel} from '../acp-test-utils';
@@ -52,6 +53,20 @@ export function createThread(): Thread {
     };
 }
 
+export function createThreadGoal(overrides?: Partial<ThreadGoal>): ThreadGoal {
+    return {
+        threadId: sessionId,
+        objective: "Ship it",
+        status: "active",
+        tokenBudget: null,
+        tokensUsed: 0,
+        timeUsedSeconds: 0,
+        createdAt: 0,
+        updatedAt: 0,
+        ...overrides,
+    };
+}
+
 export function createTurn(status: TurnStatus, id = turnId, error: Turn["error"] = null): Turn {
     return {
         id,
@@ -67,8 +82,8 @@ export function createTurn(status: TurnStatus, id = turnId, error: Turn["error"]
     };
 }
 
-function titleGenerationResponse(method: string, params?: {ephemeral?: boolean; threadId?: string}) {
-    if (method === "thread/start" && params?.ephemeral) {
+function titleGenerationResponse(method: string, params?: {ephemeral?: boolean; sandbox?: string; threadId?: string}) {
+    if (method === "thread/start" && params?.ephemeral && params.sandbox === "read-only") {
         return {thread: {...createThread(), id: titleThreadId, ephemeral: true}};
     }
     if (method === "turn/start" && params?.threadId === titleThreadId) {
@@ -78,12 +93,12 @@ function titleGenerationResponse(method: string, params?: {ephemeral?: boolean; 
 }
 
 /** Canned Codex app-server responses, keyed by method. */
-export function codexResponse(method: string): unknown {
+export function codexResponse(method: string, params?: {ephemeral?: boolean}): unknown {
     switch (method) {
         case "thread/start":
         case "thread/resume":
             return {
-                thread: createThread(),
+                thread: {...createThread(), ephemeral: params?.ephemeral === true},
                 ...(method === "thread/start" && {
                     activePermissionProfile: {id: ":workspace"}, approvalPolicy: "on-request", approvalsReviewer: "auto_review",
                 }),
@@ -137,7 +152,7 @@ export type PromptSession = {
     appServer: CodexAppServerClient;
     emit(notification: ServerNotification): void;
     /** `signal`, if given, sends `$/cancel_request` for this specific `session/prompt` on abort. */
-    sendPrompt(prompt: acpV2.ContentBlock[], signal?: AbortSignal, meta?: Record<string, unknown>): Promise<any>;
+    sendPrompt(prompt: acpV2.ContentBlock[], signal?: AbortSignal): Promise<any>;
     /** Sends any other agent-bound request (e.g. `session/set_config_option`) on the same connection. */
     request(method: string, params: unknown, signal?: AbortSignal): Promise<any>;
     /** Sends `session/cancel` (a notification, not a request) for this session. */
@@ -204,7 +219,7 @@ export async function connectSession(protocolVersion: 1 | 2 = 2, options: {
         if (titleResponse) return titleResponse;
         if (method !== "turn/start") {
             const override = codexResponseOverrides.get(method);
-            return override ? await override(params) : codexResponse(method);
+            return override ? await override(params) : codexResponse(method, params);
         }
         turnStartParams.push(params as Record<string, unknown>);
         transcript.push({codexRequest: method, params});
@@ -361,8 +376,8 @@ export async function connectSession(protocolVersion: 1 | 2 = 2, options: {
         else mocks.getUnhandledNotificationHandler()!(notification);
     };
 
-    const sendPrompt = (prompt: acpV2.ContentBlock[], signal?: AbortSignal, meta?: Record<string, unknown>) => {
-        const response = request("session/prompt", {sessionId, prompt, ...(meta ? {_meta: meta} : {})}, signal).then(
+    const sendPrompt = (prompt: acpV2.ContentBlock[], signal?: AbortSignal) => {
+        const response = request("session/prompt", {sessionId, prompt}, signal).then(
             (result) => {
                 transcript.push({promptResponse: result});
                 return result;
@@ -455,7 +470,7 @@ export function createReplacementCodexAcpClient(): {
         const titleResponse = titleGenerationResponse(method, params);
         if (titleResponse) return titleResponse;
         if (method !== "turn/start") {
-            return codexResponse(method);
+            return codexResponse(method, params);
         }
         turnStartParams.push(params as Record<string, unknown>);
         return await turnStart(params as Record<string, unknown>);
@@ -551,6 +566,33 @@ export const isState = (state: string) => (entry: TranscriptEntry) =>
 
 export function turnFinished(status: TurnStatus, id = turnId, error: Turn["error"] = null): ServerNotification {
     return {method: "turn/completed", params: {threadId: sessionId, turn: createTurn(status, id, error)}};
+}
+
+/** Run a prompt through its reply, or interrupt the turn before it produces output. */
+export async function runTurn(client: PromptSession, id: string, {output = true} = {}) {
+    const from = client.transcript.length;
+    const index = client.turnStartParams.length;
+    const text = `Prompt ${index + 1}`;
+    client.setTurnStart(async () => ({turn: createTurn("inProgress", id)}));
+    const response = client.sendPrompt([{type: "text", text}]);
+    await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(index + 1));
+    client.emit(turnStarted(id));
+    const clientId = client.turnStartParams[index]!["clientUserMessageId"] as string | undefined;
+    client.emit(itemCompleted(userMessageItem(clientId ?? null, text), id));
+    if (output) client.emit(agentMessageDelta("Reply", id, `agent-${index + 1}`));
+    client.emit(turnFinished(output ? "completed" : "interrupted", id));
+    await response;
+    if (client.agent.protocolVersion === 2) {
+        await vi.waitFor(() => expect(client.transcript.slice(from).some(isState("idle"))).toBe(true));
+    }
+}
+
+export function sessionUpdates(client: PromptSession): Array<acp.SessionUpdate | acpV2.SessionUpdate> {
+    return client.scopedUpdates.map(({update}) => update);
+}
+
+export function cursorUpdates(client: PromptSession): CursorUpdate[] {
+    return sessionUpdates(client).filter((update): update is CursorUpdate => update.sessionUpdate === "cursor_update");
 }
 
 export function dump(value: unknown, messageId?: string): string {
